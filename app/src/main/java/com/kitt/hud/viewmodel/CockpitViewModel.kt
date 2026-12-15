@@ -287,7 +287,7 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
             obdEngine.startAutoConnect(
                 rememberedAddress = cfg.lastObdAddress.ifBlank { null },
                 rememberedName = cfg.lastObdName.ifBlank { null }
-            ) { device -> connectObdDevice(device) }
+            ) { device -> autoConnectObdDevice(device) }
         }
     }
 
@@ -312,6 +312,17 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
         if (candidate != null) {
             connectObdDevice(candidate)
         }
+    }
+
+    /** Launch-time pick: remembers the adapter and connects without restarting a session already underway. */
+    private fun autoConnectObdDevice(device: PairedObdDevice) {
+        userManuallyDisconnected = false
+        viewModelScope.launch {
+            settingsRepo.updateSettings {
+                it.copy(lastObdAddress = device.address, lastObdName = device.name)
+            }
+        }
+        obdEngine.reconnect(device.address, device.name, force = false)
     }
 
     fun connectObdDevice(device: PairedObdDevice) {

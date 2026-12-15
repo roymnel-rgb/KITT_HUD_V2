@@ -356,13 +356,21 @@ class ObdLinkEngine(private val context: Context) {
      * Explicit manual reconnect: cancels any pending backoff sleep and starts a fresh immediate
      * connection attempt to [address] (or the previously targeted adapter).
      */
-    fun reconnect(address: String? = null, deviceName: String? = null) {
+    /**
+     * Starts (or restarts) the link. With [force] = false the call is ignored when a session to the same
+     * adapter is already running, so overlapping launch-time triggers (permission result, resume,
+     * adapter search) can never tear down a connection attempt that is still in progress.
+     */
+    fun reconnect(address: String? = null, deviceName: String? = null, force: Boolean = true) {
         val resolvedAddr = (address ?: targetDeviceAddress)?.trim()?.uppercase(Locale.US) ?: return
         if (resolvedAddr.isBlank()) return
         val resolvedName = deviceName ?: targetDeviceName
 
         scope.launch {
             lifecycleMutex.withLock {
+                if (!force && autoReconnectEnabled && connectionJob?.isActive == true &&
+                    targetDeviceAddress.equals(resolvedAddr, ignoreCase = true)
+                ) return@withLock
                 startNewSessionLocked(resolvedAddr, resolvedName)
             }
         }
