@@ -22,3 +22,14 @@ camera crop-zoom calibration.
 
 ## Build
 CI: `.github/workflows/android-apk.yml` (unit tests + assembleDebug), or Android Studio.
+
+## Offline navigation core (`engine/route`)
+Pure Kotlin, JVM-tested (15 tests in `RouteEngineTest.kt`):
+- `ValhallaProtocol`: builds `/route` and `/trace_attributes` requests, parses routes, maneuvers, turn lanes and speed limits.
+- `ValhallaGateway`: the only seam to the native Valhalla engine (JSON in, JSON out). **Native binding not wired yet.**
+- `RouteTracker`: on-device map matching against the route, off-route detection, arrival.
+- `NavStateMapper`: converts progress into the existing `NavState` (lanes, distances, ETA).
+- `ArProjector` / `ArRoutePlanner`: offline AR fallback (GPS + compass + pitch) with the left-anchored crop-zoom for the phone-mount obstruction.
+
+## Still to do
+Native Valhalla binding + regional tile download, ARCore Geospatial session, AR screen wiring, POIs, destination search.
