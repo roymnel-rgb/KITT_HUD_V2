@@ -358,6 +358,89 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textMuted
             )
+
+            // Third column: Navigation, dashcam, camera calibration, fuel price alert
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(colors.panelSurface, RoundedCornerShape(10.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
+                    .padding(12.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("settings_nav_dashcam_panel"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("NAVIGATION & AR", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
+                ToggleRow("ARCORE GEOSPATIAL AR (OFF = SENSOR AR)", settings.arEngine != "SENSOR") { on ->
+                    onUpdateSettings { it.copy(arEngine = if (on) "ARCORE" else "SENSOR") }
+                }
+
+                Text("DASHCAM", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
+                ToggleRow("RECORD AUDIO", settings.dashcamAudioEnabled) { on ->
+                    onUpdateSettings { it.copy(dashcamAudioEnabled = on) }
+                }
+                ToggleRow("START WITH TRIP RECORDING", settings.dashcamWithTrip) { on ->
+                    onUpdateSettings { it.copy(dashcamWithTrip = on) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("SD", "HD", "FHD").forEach { q ->
+                        OutlinedButton(
+                            onClick = { onUpdateSettings { it.copy(dashcamQuality = q) } },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(q, style = MaterialTheme.typography.labelSmall,
+                                color = if (settings.dashcamQuality == q) colors.ledGreen else colors.textMuted)
+                        }
+                    }
+                }
+                SettingSlider(
+                    label = "CLIP LENGTH",
+                    valueText = "${settings.dashcamSegmentMinutes} min",
+                    value = settings.dashcamSegmentMinutes.toFloat(),
+                    range = 1f..30f,
+                    enabled = true
+                ) { v -> onUpdateSettings { it.copy(dashcamSegmentMinutes = v.roundToInt()) } }
+
+                Text("CAMERA VIEW (MOUNT CALIBRATION)", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
+                SettingSlider(
+                    label = "ZOOM",
+                    valueText = String.format(Locale.US, "%.1fx", settings.cameraZoom),
+                    value = settings.cameraZoom, range = 1f..5f, enabled = !isVehicleMoving
+                ) { v -> onUpdateSettings { it.copy(cameraZoom = v) } }
+                SettingSlider(
+                    label = "HIDE LEFT EDGE",
+                    valueText = "${(settings.cropLeft * 100).roundToInt()}%",
+                    value = settings.cropLeft, range = 0f..0.4f, enabled = !isVehicleMoving
+                ) { v -> onUpdateSettings { it.copy(cropLeft = v) } }
+                SettingSlider(
+                    label = "HIDE RIGHT EDGE (PHONE MOUNT)",
+                    valueText = "${(settings.cropRight * 100).roundToInt()}%",
+                    value = settings.cropRight, range = 0f..0.4f, enabled = !isVehicleMoving
+                ) { v -> onUpdateSettings { it.copy(cropRight = v) } }
+                SettingSlider(
+                    label = "HIDE TOP EDGE",
+                    valueText = "${(settings.cropTop * 100).roundToInt()}%",
+                    value = settings.cropTop, range = 0f..0.4f, enabled = !isVehicleMoving
+                ) { v -> onUpdateSettings { it.copy(cropTop = v) } }
+                SettingSlider(
+                    label = "HIDE BOTTOM EDGE",
+                    valueText = "${(settings.cropBottom * 100).roundToInt()}%",
+                    value = settings.cropBottom, range = 0f..0.4f, enabled = !isVehicleMoving
+                ) { v -> onUpdateSettings { it.copy(cropBottom = v) } }
+
+                Text("FUEL", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
+                SettingSlider(
+                    label = "GAS PRICE ALERT (BELOW)",
+                    valueText = if (settings.gasPriceAlertPerGal <= 0.0) "OFF" else String.format(Locale.US, "$%.2f", settings.gasPriceAlertPerGal),
+                    value = settings.gasPriceAlertPerGal.toFloat(), range = 0f..5f, enabled = true
+                ) { v -> onUpdateSettings { it.copy(gasPriceAlertPerGal = (Math.round(v * 20f) / 20.0)) } }
+                SettingSlider(
+                    label = "BASELINE MPG",
+                    valueText = String.format(Locale.US, "%.0f", settings.baselineMpg),
+                    value = settings.baselineMpg.toFloat(), range = 10f..40f, enabled = !isVehicleMoving
+                ) { v -> onUpdateSettings { it.copy(baselineMpg = v.toDouble()) } }
+            }
         }
     }
 }
@@ -387,6 +470,23 @@ private fun SettingSlider(
                 activeTrackColor = colors.labelAmber,
                 inactiveTrackColor = colors.panelBorder
             )
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalKittColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = colors.ledRed, checkedTrackColor = colors.ledRedDim)
         )
     }
 }

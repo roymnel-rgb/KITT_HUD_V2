@@ -457,7 +457,13 @@ data class CockpitSettings(
     val preferredNavProvider: NavProvider = NavProvider.GOOGLE_MAPS,
     val navSdkEnabled: Boolean = false,
     val navSdkMonthlyCount: Int = 0,
-    val navSdkQuotaYearMonth: String = ""
+    val navSdkQuotaYearMonth: String = "",
+    val dashcamAudioEnabled: Boolean = true,
+    val dashcamQuality: String = "HD",
+    val dashcamSegmentMinutes: Int = 5,
+    val dashcamWithTrip: Boolean = false,
+    val arEngine: String = "ARCORE",
+    val gasPriceAlertPerGal: Double = 0.0
 )
 
 data class DriveDisplayState(

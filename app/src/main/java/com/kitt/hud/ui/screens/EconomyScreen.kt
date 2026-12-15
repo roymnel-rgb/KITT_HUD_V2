@@ -53,6 +53,8 @@ import com.kitt.hud.ui.theme.LocalKittColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.kitt.hud.engine.economy.GasPriceTracker
+import com.kitt.hud.engine.economy.PricePoint
 
 @Composable
 fun EconomyScreen(
@@ -67,6 +69,7 @@ fun EconomyScreen(
     onDeleteEntry: (Long) -> Unit,
     onDismissRefuelPrompt: () -> Unit,
     onOpenMenu: () -> Unit,
+    onLogObservedPrice: (Double) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalKittColors.current
@@ -276,6 +279,84 @@ fun EconomyScreen(
                     )
                     Spacer(modifier = Modifier.padding(horizontal = 4.dp))
                     Text("RECORD FILL-UP", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                }
+                // ---- Price tracker for the regular station (manual and fill-up observations only) ----
+                val trackedPrices = remember(priceHistory, settings.defaultStationName, settings.defaultFuelGrade) {
+                    priceHistory
+                        .filter { it.stationName == settings.defaultStationName && it.fuelGrade == settings.defaultFuelGrade }
+                        .map { PricePoint(it.timestampMs, it.pricePerGallon) }
+                }
+                val lastUpside = entries.firstOrNull { it.expectedCashbackPerGallon > 0.0 }?.expectedCashbackPerGallon ?: 0.0
+                val trend = remember(trackedPrices, settings.gasPriceAlertPerGal, lastUpside) {
+                    GasPriceTracker.analyze(trackedPrices, System.currentTimeMillis(), settings.gasPriceAlertPerGal, lastUpside)
+                }
+                var observedText by remember { mutableStateOf("") }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.background, RoundedCornerShape(8.dp))
+                        .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                        .testTag("economy_price_tracker"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "${settings.defaultStationName.uppercase(Locale.US)} ${settings.defaultFuelGrade.uppercase(Locale.US)} PRICE",
+                        style = MaterialTheme.typography.labelLarge, color = colors.labelAmber
+                    )
+                    val latest = trend.latest
+                    if (latest == null) {
+                        Text("No price logged yet. Log what the pump shows when you pass.", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    } else {
+                        val change = trend.changeFromPrevious
+                        Text(
+                            String.format(Locale.US, "$%.3f", latest.pricePerGal) +
+                                (change?.let { String.format(Locale.US, "  %s$%.2f", if (it > 0) "▲" else if (it < 0) "▼" else "=", Math.abs(it)) } ?: ""),
+                            style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary,
+                            modifier = Modifier.testTag("economy_price_latest")
+                        )
+                        Text(
+                            "LOGGED ${dateFmt.format(latest.timestampMs)}" +
+                                (trend.low30d?.let { lo -> trend.high30d?.let { hi -> String.format(Locale.US, " • 30D $%.2f–$%.2f", lo, hi) } } ?: ""),
+                            style = MaterialTheme.typography.labelSmall, color = colors.textMuted
+                        )
+                        trend.netAfterUpside?.let {
+                            Text(String.format(Locale.US, "NET AFTER UPSIDE ≈ $%.3f/gal", it), style = MaterialTheme.typography.labelSmall, color = colors.ledGreen)
+                        }
+                        if (trend.belowAlertThreshold) {
+                            Text("PRICE BELOW YOUR ALERT LEVEL — GOOD TIME TO FILL UP", style = MaterialTheme.typography.labelSmall, color = colors.ledGreen,
+                                modifier = Modifier.testTag("economy_price_alert"))
+                        }
+                        if (trend.sparkline.size >= 2) {
+                            val lo = trend.sparkline.min(); val hi = trend.sparkline.max()
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+                                val span = (hi - lo).coerceAtLeast(0.01)
+                                val path = androidx.compose.ui.graphics.Path()
+                                trend.sparkline.forEachIndexed { i, v ->
+                                    val x = size.width * i / (trend.sparkline.size - 1)
+                                    val y = size.height - ((v - lo) / span).toFloat() * size.height
+                                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                }
+                                drawPath(path, colors.labelAmber, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = observedText,
+                            onValueChange = { observedText = it },
+                            label = { Text("Price seen $/gal") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("economy_observed_price_input")
+                        )
+                        Button(
+                            onClick = {
+                                observedText.toDoubleOrNull()?.takeIf { it in 0.5..15.0 }?.let { onLogObservedPrice(it); observedText = "" }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.ledRed),
+                            modifier = Modifier.testTag("economy_log_price_button")
+                        ) { Text("LOG", color = colors.textPrimary) }
+                    }
                 }
                 Text(
                     text = "Live station prices are never fabricated. Free regional averages (e.g. EIA weekly US/PADD 1C) cannot replace exact Carrollton BP pump receipts; manual entry keeps your ledger exact.",

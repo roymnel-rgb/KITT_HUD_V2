@@ -544,6 +544,13 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun logObservedFuelPrice(pricePerGallon: Double) {
+        val cfg = settings.value
+        viewModelScope.launch {
+            fuelRepo.recordObservedPrice(cfg.defaultStationName, cfg.defaultFuelGrade, pricePerGallon)
+        }
+    }
+
     fun confirmUpsideCashback(entry: FuelEntryEntity, confirmedTotal: Double) {
         viewModelScope.launch {
             fuelRepo.confirmCashback(entry, confirmedTotal)

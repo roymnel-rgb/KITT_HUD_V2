@@ -10,6 +10,19 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
+import androidx.camera.video.Recorder
+import androidx.camera.video.VideoCapture
+import com.kitt.hud.data.model.ActiveJourneyState
+import com.kitt.hud.engine.vision.DashcamRecorder
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Map
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,12 +117,17 @@ fun NavigationScreen(
     onImportMapData: (Uri, (String) -> Unit) -> Unit,
     onCameraHealthChanged: (Boolean) -> Unit,
     onOpenMenu: () -> Unit,
+    activeJourney: ActiveJourneyState = ActiveJourneyState(),
+    onToggleTrip: () -> Unit = {},
+    onOpenTripMap: () -> Unit = {},
+    onCreateVideoFile: () -> File = { File("") },
+    onVideoRecordingChanged: (Boolean, String?) -> Unit = { _, _ -> },
+    onSetArEngine: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
-    val prefs = remember { context.getSharedPreferences("nav_ui", android.content.Context.MODE_PRIVATE) }
 
     var hasCamera by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -133,10 +151,67 @@ fun NavigationScreen(
     }
 
     // ---- AR engine selection: ARCore Geospatial when usable, else sensor projection ----
-    var preferArCore by remember { mutableStateOf(prefs.getString("ar_engine", "ARCORE") != "SENSOR") }
+    val preferArCore = settings.arEngine != "SENSOR"
     var arCoreBroken by remember { mutableStateOf(false) }
     val arCoreUsable = remember { ArCoreSupport.isUsable(context) }
-    val useArCore = hasCamera && preferArCore && arCoreUsable && !arCoreBroken
+
+    // ---- Dashcam: CameraX owns the camera while recording, so ARCore pauses (sensor AR continues) ----
+    val dashcam = remember { DashcamRecorder(context) }
+    val videoCapture = remember(settings.dashcamQuality) { dashcam.createVideoCapture(settings.dashcamQuality) }
+    var dashcamOn by remember { mutableStateOf(false) }
+    var cameraBound by remember { mutableStateOf(false) }
+    var dashcamNote by remember { mutableStateOf("") }
+    var micDenied by remember { mutableStateOf(false) }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micDenied = !granted
+        dashcamOn = true
+    }
+    val useArCore = hasCamera && preferArCore && arCoreUsable && !arCoreBroken && !dashcamOn
+
+    LaunchedEffect(useArCore) { if (useArCore) cameraBound = false }
+
+    // Record loop: one MP4 per segment so a crash or full storage never loses a whole drive.
+    LaunchedEffect(dashcamOn, cameraBound) {
+        if (!dashcamOn || !cameraBound) return@LaunchedEffect
+        val withAudio = settings.dashcamAudioEnabled && !micDenied &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        var firstSegment = true
+        try {
+            while (isActive) {
+                val file = onCreateVideoFile()
+                val started = dashcam.start(videoCapture, file, withAudio) { code ->
+                    onVideoRecordingChanged(false, file.absolutePath)
+                    if (code != 0) dashcamNote = "DASHCAM STOPPED (CODE $code)"
+                }
+                if (!started) { dashcamNote = "DASHCAM COULD NOT START"; dashcamOn = false; break }
+                if (firstSegment) onVideoRecordingChanged(true, file.absolutePath)
+                firstSegment = false
+                dashcamNote = if (withAudio) "" else "RECORDING WITHOUT AUDIO"
+                delay(settings.dashcamSegmentMinutes.coerceIn(1, 30) * 60_000L)
+                dashcam.stop()
+                delay(900L)
+            }
+        } finally {
+            withContext(NonCancellable) { dashcam.stop() }
+        }
+    }
+
+    // Optionally start/stop the dashcam together with the trip logger (Settings).
+    LaunchedEffect(activeJourney.isRecordingJourney) {
+        if (settings.dashcamWithTrip) {
+            if (activeJourney.isRecordingJourney && hasCamera) dashcamOn = true
+            if (!activeJourney.isRecordingJourney) dashcamOn = false
+        }
+    }
+
+    // After a trip ends, offer to open its route map.
+    var wasRecordingTrip by remember { mutableStateOf(activeJourney.isRecordingJourney) }
+    var tripJustSaved by remember { mutableStateOf(false) }
+    LaunchedEffect(activeJourney.isRecordingJourney) {
+        if (wasRecordingTrip && !activeJourney.isRecordingJourney) tripJustSaved = true
+        if (activeJourney.isRecordingJourney) tripJustSaved = false
+        wasRecordingTrip = activeJourney.isRecordingJourney
+    }
     var arResult by remember { mutableStateOf(ArCoreFrameResult()) }
 
     val window = remember(settings.cameraZoom, settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom) {
@@ -216,13 +291,14 @@ fun NavigationScreen(
                                 val provider = future.get()
                                 val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
                                 provider.unbindAll()
-                                val cam = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                                val cam = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, videoCapture)
                                 val z = cam.cameraInfo.zoomState.value
                                 cam.cameraControl.setZoomRatio(
                                     CameraCoordinateMapper.clampZoomRatio(settings.cameraZoom, z?.minZoomRatio ?: 1f, z?.maxZoomRatio ?: 5f)
                                 )
+                                cameraBound = true
                                 onCameraHealthChanged(true)
-                            }.onFailure { onCameraHealthChanged(false) }
+                            }.onFailure { cameraBound = false; onCameraHealthChanged(false) }
                         }, ContextCompat.getMainExecutor(ctx))
                         previewView
                     },
@@ -268,6 +344,7 @@ fun NavigationScreen(
 
             val arLabel = when {
                 !hasCamera -> "NO CAMERA"
+                dashcamOn -> "SENSOR AR (DASHCAM ACTIVE)"
                 useArCore -> arResult.status
                 preferArCore && !arCoreUsable -> "SENSOR AR (ARCORE NOT INSTALLED)"
                 preferArCore && arCoreBroken -> "SENSOR AR (ARCORE FAILED)"
@@ -280,9 +357,8 @@ fun NavigationScreen(
                 modifier = Modifier
                     .background(NavPanel, RoundedCornerShape(10.dp))
                     .clickable {
-                        preferArCore = !preferArCore
                         arCoreBroken = false
-                        prefs.edit().putString("ar_engine", if (preferArCore) "ARCORE" else "SENSOR").apply()
+                        onSetArEngine(if (preferArCore) "SENSOR" else "ARCORE")
                     }
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .testTag("nav_ar_engine_chip")
@@ -355,6 +431,68 @@ fun NavigationScreen(
             }
         }
 
+        // 3b) Trip + dashcam controls (right edge) and live trip readout
+        Column(
+            Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            val tripOn = activeJourney.isRecordingJourney
+            CircleControl(
+                icon = if (tripOn) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                label = if (tripOn) "STOP TRIP" else "REC TRIP",
+                bg = if (tripOn) Color(0xFFB3261E) else Color(0xCC1A2430),
+                tint = if (tripOn) Color.White else Color(0xFFFF4D4D),
+                tag = "nav_trip_record"
+            ) { onToggleTrip() }
+            CircleControl(
+                icon = if (dashcamOn) Icons.Filled.Stop else Icons.Filled.Videocam,
+                label = if (dashcamOn) "STOP CAM" else "DASHCAM",
+                bg = if (dashcamOn) Color(0xFFB3261E) else Color(0xCC1A2430),
+                tint = if (dashcamOn) Color.White else NavCyan,
+                tag = "nav_dashcam_toggle"
+            ) {
+                if (dashcamOn) dashcamOn = false
+                else if (settings.dashcamAudioEnabled &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                ) micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                else dashcamOn = true
+            }
+        }
+        if (activeJourney.isRecordingJourney || dashcamOn || dashcamNote.isNotBlank() || tripJustSaved) {
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (activeJourney.isRecordingJourney) {
+                    val kmh = settings.speedUnit == SpeedUnit.KMH
+                    val dist = if (kmh) activeJourney.distanceMiles * 1.609344 else activeJourney.distanceMiles
+                    val t = activeJourney.elapsedSec
+                    StatusChip(
+                        "● TRIP %d:%02d:%02d · %.1f %s".format(t / 3600, (t / 60) % 60, t % 60, dist, if (kmh) "KM" else "MI"),
+                        Color(0xFFFF6B6B)
+                    )
+                }
+                if (dashcamOn) StatusChip("● DASHCAM REC", Color(0xFFFF6B6B))
+                if (dashcamNote.isNotBlank()) StatusChip(dashcamNote, Color(0xFFFFC857))
+                if (tripJustSaved && !activeJourney.isRecordingJourney) {
+                    Row(
+                        Modifier
+                            .background(NavPanel, RoundedCornerShape(12.dp))
+                            .clickable { tripJustSaved = false; onOpenTripMap() }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("nav_view_trip_map"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Map, contentDescription = null, tint = NavCyan, modifier = Modifier.size(18.dp))
+                        Text("TRIP SAVED · VIEW ROUTE MAP", color = NavCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                            modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+
         // 4) Search overlay
         if (showSearch) {
             NavSearchPanel(
@@ -389,4 +527,23 @@ private fun PillButton(label: String, bg: Color, fg: Color, tag: String, onClick
             .padding(horizontal = 22.dp, vertical = 11.dp)
             .testTag(tag)
     )
+}
+
+@Composable
+private fun CircleControl(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    bg: Color,
+    tint: Color,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.testTag(tag).clickable(onClick = onClick)) {
+        Box(
+            Modifier.size(56.dp).background(bg, androidx.compose.foundation.shape.CircleShape)
+                .border(1.dp, Color(0xFF3A4654), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(30.dp)) }
+        Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
+    }
 }

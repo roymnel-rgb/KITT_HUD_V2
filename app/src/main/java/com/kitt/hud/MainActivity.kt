@@ -279,7 +279,13 @@ fun KittCockpitRoot(
                 onStopNavigation = viewModel::stopOfflineNavigation,
                 onImportMapData = viewModel::importMapData,
                 onCameraHealthChanged = viewModel::setCameraHealthy,
-                onOpenMenu = { menuOpen = true }
+                onOpenMenu = { menuOpen = true },
+                activeJourney = activeJourney,
+                onToggleTrip = toggleJourneyWithNotificationCheck,
+                onOpenTripMap = { viewModel.navigateTo(CockpitDestination.MEMORY) },
+                onCreateVideoFile = viewModel::createNextVideoFile,
+                onVideoRecordingChanged = viewModel::onVideoRecordingChanged,
+                onSetArEngine = { engine -> viewModel.updateSettings { it.copy(arEngine = engine) } }
             )
             CockpitDestination.LINK -> ObdLinkScreen(
                 diagnostics = obdDiagnostics,
@@ -307,6 +313,7 @@ fun KittCockpitRoot(
                 priceHistory = fuelPriceHistory,
                 refuelPrompt = refuelPrompt,
                 onLogFillUp = viewModel::logFuelFillUp,
+                onLogObservedPrice = viewModel::logObservedFuelPrice,
                 onConfirmCashback = viewModel::confirmUpsideCashback,
                 onDeleteEntry = viewModel::deleteFuelEntry,
                 onDismissRefuelPrompt = viewModel::dismissRefuelPrompt,
