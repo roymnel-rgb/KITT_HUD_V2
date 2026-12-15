@@ -40,7 +40,20 @@ data class ArCoreFrameResult(
     val trackingGood: Boolean = false,
     val status: String = "STARTING AR",
     val horizontalAccuracyM: Double? = null,
-    val headingAccuracyDeg: Double? = null
+    val headingAccuracyDeg: Double? = null,
+    val verticalAccuracyM: Double? = null,
+    /** Session lifecycle: STARTING, RUNNING, FAILED. */
+    val sessionState: String = "STARTING",
+    /** ARCore camera tracking: TRACKING, PAUSED, STOPPED, NONE. */
+    val cameraTracking: String = "NONE",
+    /** Earth.EarthState name (ENABLED, ERROR_NOT_AUTHORIZED, ...) or NONE before the first frame. */
+    val earthState: String = "NONE",
+    /** True when Earth is TRACKING a geospatial pose. */
+    val earthTracking: Boolean = false,
+    /** VPS coverage at the current location (AVAILABLE, UNAVAILABLE, ERROR_NOT_AUTHORIZED, ...). */
+    val vps: String = "UNKNOWN",
+    val error: String? = null,
+    val frames: Long = 0
 )
 
 object ArCoreSupport {
@@ -48,6 +61,16 @@ object ArCoreSupport {
     fun isUsable(context: Context): Boolean =
         runCatching { ArCoreApk.getInstance().checkAvailability(context) == ArCoreApk.Availability.SUPPORTED_INSTALLED }
             .getOrDefault(false)
+
+    /** ARCore availability enum name (SUPPORTED_INSTALLED, SUPPORTED_APK_TOO_OLD, ...) for diagnostics. */
+    fun availability(context: Context): String =
+        runCatching { ArCoreApk.getInstance().checkAvailability(context).name }.getOrElse { "ERROR_${it.javaClass.simpleName}" }
+
+    /** Prompts Google Play to install or update Google Play Services for AR. Returns a short result string. */
+    fun requestInstall(activity: android.app.Activity): String =
+        runCatching {
+            ArCoreApk.getInstance().requestInstall(activity, true).name
+        }.getOrElse { "ERROR_${it.javaClass.simpleName}" }
 }
 
 /**
@@ -125,6 +148,10 @@ private class GeospatialRenderer(
     private var viewHeight = 1
     private var geometryDirty = true
 
+    @Volatile private var vps = "UNKNOWN"
+    private var lastVpsCheckMs = 0L
+    private var frameCount = 0L
+
     private val anchors = ArrayList<Pair<Anchor, ArRoutePlanner.ChevronPose>>()
     private val bg = BackgroundQuad()
     private val view = FloatArray(16)
@@ -149,7 +176,8 @@ private class GeospatialRenderer(
             session?.resume()
         } catch (e: Exception) {
             sessionFailed = true
-            emit(ArCoreFrameResult(status = "AR CAMERA UNAVAILABLE"))
+            emit(ArCoreFrameResult(status = "AR CAMERA UNAVAILABLE", sessionState = "FAILED",
+                error = "resume: ${e.javaClass.simpleName} ${e.message ?: ""}".trim()))
         }
     }
 
@@ -172,7 +200,8 @@ private class GeospatialRenderer(
             val cfg = Config(s)
             if (!s.isGeospatialModeSupported(Config.GeospatialMode.ENABLED)) {
                 sessionFailed = true
-                emit(ArCoreFrameResult(status = "GEOSPATIAL NOT SUPPORTED"))
+                emit(ArCoreFrameResult(status = "GEOSPATIAL NOT SUPPORTED", sessionState = "FAILED",
+                    error = "Geospatial mode not supported on this device"))
                 s.close()
                 return
             }
@@ -183,7 +212,8 @@ private class GeospatialRenderer(
             session = s
         } catch (e: Exception) {
             sessionFailed = true
-            emit(ArCoreFrameResult(status = "AR UNAVAILABLE: ${e.javaClass.simpleName}"))
+            emit(ArCoreFrameResult(status = "AR UNAVAILABLE: ${e.javaClass.simpleName}", sessionState = "FAILED",
+                error = "${e.javaClass.simpleName}: ${e.message ?: ""}".trim()))
         }
     }
 
@@ -215,17 +245,41 @@ private class GeospatialRenderer(
         val frame = try { s.update() } catch (e: Exception) { return }
         bg.draw(frame, window)
 
+        frameCount++
         val camera = frame.camera
-        if (camera.trackingState != TrackingState.TRACKING) {
-            emit(ArCoreFrameResult(status = "AR TRACKING: MOVE PHONE SLOWLY"))
-            return
-        }
+        val camState = camera.trackingState
         val earth = s.earth
-        if (earth == null || earth.trackingState != TrackingState.TRACKING) {
-            emit(ArCoreFrameResult(status = "ACQUIRING GEOSPATIAL POSE"))
+        val earthState = earth?.earthState?.name ?: "NONE"
+        val earthTracking = earth != null && earth.trackingState == TrackingState.TRACKING
+        val pose = if (earthTracking) earth!!.cameraGeospatialPose else null
+
+        if (pose != null) maybeCheckVps(s, pose.latitude, pose.longitude)
+
+        fun result(status: String, chevrons: List<ArChevronScreen> = emptyList(), good: Boolean = false) =
+            ArCoreFrameResult(
+                chevrons = chevrons,
+                trackingGood = good,
+                status = status,
+                horizontalAccuracyM = pose?.horizontalAccuracy,
+                headingAccuracyDeg = pose?.headingAccuracy,
+                verticalAccuracyM = pose?.verticalAccuracy,
+                sessionState = "RUNNING",
+                cameraTracking = camState.name,
+                earthState = earthState,
+                earthTracking = earthTracking,
+                vps = vps,
+                error = if (earthState.startsWith("ERROR")) earthState else null,
+                frames = frameCount
+            )
+
+        if (camState != TrackingState.TRACKING) {
+            emit(result("AR TRACKING: MOVE PHONE SLOWLY"))
             return
         }
-        val pose = earth.cameraGeospatialPose
+        if (earth == null || pose == null) {
+            emit(result("ACQUIRING GEOSPATIAL POSE"))
+            return
+        }
 
         if (appliedVersion != targetsVersion) {
             anchors.forEach { runCatching { it.first.detach() } }
@@ -259,15 +313,24 @@ private class GeospatialRenderer(
             }
             if (ok) chevrons.add(ArChevronScreen(pts, target.distanceAheadM))
         }
+        val locked = pose.headingAccuracy < 25.0 && pose.horizontalAccuracy < 10.0
         emit(
-            ArCoreFrameResult(
+            result(
+                status = if (locked) "AR GEOSPATIAL LOCKED" else "AR GEOSPATIAL REFINING",
                 chevrons = chevrons,
-                trackingGood = pose.horizontalAccuracy < 15.0,
-                status = if (pose.headingAccuracy < 25.0 && pose.horizontalAccuracy < 10.0) "AR GEOSPATIAL LOCKED" else "AR GEOSPATIAL REFINING",
-                horizontalAccuracyM = pose.horizontalAccuracy,
-                headingAccuracyDeg = pose.headingAccuracy
+                good = pose.horizontalAccuracy < 15.0
             )
         )
+    }
+
+    /** Asks Google whether VPS (Street View based localisation) covers here; re-checked every ~60 s. */
+    private fun maybeCheckVps(s: Session, lat: Double, lng: Double) {
+        val now = System.currentTimeMillis()
+        if (now - lastVpsCheckMs < 60_000L) return
+        lastVpsCheckMs = now
+        runCatching {
+            s.checkVpsAvailabilityAsync(lat, lng) { availability -> vps = availability.name }
+        }.onFailure { vps = "ERROR_${it.javaClass.simpleName}" }
     }
 
     /** World point -> pixel fractions of the displayed (cropped) view, or null when behind/outside. */

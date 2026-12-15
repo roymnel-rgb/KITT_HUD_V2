@@ -42,3 +42,14 @@ Search an address, street or place, preview the route, START. Routing runs on-de
 
 ## Still to do
 Native Valhalla binding + regional tile download, ARCore Geospatial session, AR screen wiring, POIs, destination search.
+
+## AR diagnostics and fallback
+
+Tap the AR chip at the top of NAVIGATION to open **AR DIAGNOSTICS**: mode in use, ARCore availability,
+camera/location permissions, session and camera tracking, Earth/authorization state (e.g.
+`ERROR_NOT_AUTHORIZED`), horizontal/vertical/heading accuracy, VPS coverage, last error, package name,
+registered vs installed signing SHA-1 (MATCH/MISMATCH), and live sensor heading/pitch/roll.
+
+Arrows use ARCore Geospatial only while authorised, tracking and accurate (<=25 m, <=40 deg). Otherwise the
+view stays on the ARCore camera and arrows are drawn from GPS + compass + pitch, with the reason shown.
+CI verifies with `apksigner` that the built APK's SHA-1 equals the registered fingerprint.

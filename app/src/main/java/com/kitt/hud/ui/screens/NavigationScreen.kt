@@ -70,6 +70,14 @@ import com.kitt.hud.data.model.GpsState
 import com.kitt.hud.data.model.NavState
 import com.kitt.hud.data.model.SpeedUnit
 import com.kitt.hud.engine.ar.ArCoreFrameResult
+import com.kitt.hud.engine.ar.ArFallbackPolicy
+import com.kitt.hud.engine.ar.ArSource
+import com.kitt.hud.engine.ar.SigningCheck
+import com.kitt.hud.ui.components.ArDiagnostics
+import com.kitt.hud.ui.components.ArDiagnosticsPanel
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import com.kitt.hud.engine.ar.ArCoreSupport
 import com.kitt.hud.engine.ar.DevicePose
 import com.kitt.hud.engine.ar.DevicePoseSensor
@@ -136,6 +144,12 @@ fun NavigationScreen(
         hasCamera = it
         onCameraHealthChanged(it)
     }
+
+    var hasLocation by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+    }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasLocation = it }
+    var showDiagnostics by remember { mutableStateOf(false) }
 
     var showSearch by remember { mutableStateOf(false) }
     var mapReady by remember { mutableStateOf(isMapDataReady()) }
@@ -213,6 +227,20 @@ fun NavigationScreen(
         wasRecordingTrip = activeJourney.isRecordingJourney
     }
     var arResult by remember { mutableStateOf(ArCoreFrameResult()) }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    val arStartMs = remember(useArCore) { System.currentTimeMillis() }
+    LaunchedEffect(useArCore) {
+        while (useArCore) { nowMs = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
+    }
+    // Geospatial drives the arrows only while authorised, tracking and accurate; otherwise GPS+compass+pitch.
+    val arDecision = ArFallbackPolicy.decide(
+        locationGranted = hasLocation,
+        earthState = arResult.earthState,
+        earthTracking = arResult.earthTracking,
+        horizontalAccuracyM = arResult.horizontalAccuracyM,
+        headingAccuracyDeg = arResult.headingAccuracyDeg,
+        elapsedMs = nowMs - arStartMs
+    )
 
     val window = remember(settings.cameraZoom, settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom) {
         ViewWindow.from(settings.cameraZoom, settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom)
@@ -221,8 +249,8 @@ fun NavigationScreen(
     // ---- Sensor pose (only needed when ARCore is not driving the camera) ----
     val poseState = remember { mutableStateOf<DevicePose?>(null) }
     val poseSensor = remember { DevicePoseSensor(context) { view.display?.rotation ?: 0 } }
-    DisposableEffect(useArCore, hasCamera) {
-        if (hasCamera && !useArCore && poseSensor.isAvailable) {
+    DisposableEffect(hasCamera) {
+        if (hasCamera && poseSensor.isAvailable) {
             poseSensor.onPose = { poseState.value = it }
             poseSensor.start()
         }
@@ -270,13 +298,16 @@ fun NavigationScreen(
                 window = window,
                 onResult = {
                     arResult = it
-                    if (it.status.startsWith("AR UNAVAILABLE") || it.status.startsWith("GEOSPATIAL NOT SUPPORTED") ||
-                        it.status.startsWith("AR CAMERA UNAVAILABLE")
-                    ) arCoreBroken = true
+                    // Only a dead session disables ARCore; authorization/tracking problems fall back live.
+                    if (it.sessionState == "FAILED") arCoreBroken = true
                 },
                 modifier = Modifier.fillMaxSize().clipToBounds()
             )
-            ArChevronCanvas(arResult.chevrons)
+            if (arDecision.source == ArSource.GEOSPATIAL) {
+                ArChevronCanvas(arResult.chevrons)
+            } else {
+                SensorArOverlay(poseState, camPos, sensorTargets, window)
+            }
         } else {
             val cropConfig = remember(settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom, settings.cameraZoom) {
                 CameraCropConfig(settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom, settings.cameraZoom)
@@ -345,21 +376,19 @@ fun NavigationScreen(
             val arLabel = when {
                 !hasCamera -> "NO CAMERA"
                 dashcamOn -> "SENSOR AR (DASHCAM ACTIVE)"
-                useArCore -> arResult.status
+                useArCore && arDecision.source == ArSource.GEOSPATIAL -> arResult.status
+                useArCore -> "SENSOR AR · ${arDecision.reason}"
                 preferArCore && !arCoreUsable -> "SENSOR AR (ARCORE NOT INSTALLED)"
                 preferArCore && arCoreBroken -> "SENSOR AR (ARCORE FAILED)"
                 else -> "SENSOR AR"
             }
             Text(
                 text = arLabel,
-                color = if (useArCore && arResult.trackingGood) Color(0xFF3DFF8A) else Color(0xFFFFC857),
+                color = if (useArCore && arDecision.source == ArSource.GEOSPATIAL && arResult.trackingGood) Color(0xFF3DFF8A) else Color(0xFFFFC857),
                 fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .background(NavPanel, RoundedCornerShape(10.dp))
-                    .clickable {
-                        arCoreBroken = false
-                        onSetArEngine(if (preferArCore) "SENSOR" else "ARCORE")
-                    }
+                    .clickable { showDiagnostics = true }
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .testTag("nav_ar_engine_chip")
             )
@@ -504,6 +533,57 @@ fun NavigationScreen(
                     onPreviewRoute(place)
                 },
                 onClose = { showSearch = false }
+            )
+        }
+
+        // Diagnostics overlay (opened from the AR chip)
+        if (showDiagnostics) {
+            val pose = poseState.value
+            val installed = remember(showDiagnostics) { SigningCheck.installedSha1(context) }
+            var installNote by remember { mutableStateOf<String?>(null) }
+            ArDiagnosticsPanel(
+                d = ArDiagnostics(
+                    modeInUse = when {
+                        !hasCamera -> "NONE (NO CAMERA)"
+                        dashcamOn -> "SENSOR (DASHCAM ACTIVE)"
+                        useArCore && arDecision.source == ArSource.GEOSPATIAL -> "GEOSPATIAL"
+                        else -> "SENSOR (GPS + COMPASS + PITCH)"
+                    },
+                    preferredEngine = if (preferArCore) "ARCORE" else "SENSOR",
+                    arCoreAvailability = ArCoreSupport.availability(context),
+                    cameraGranted = hasCamera,
+                    locationGranted = hasLocation,
+                    sessionState = if (useArCore) arResult.sessionState else if (arCoreBroken) "FAILED" else "NOT RUNNING",
+                    cameraTracking = arResult.cameraTracking,
+                    earthState = arResult.earthState,
+                    earthTracking = arResult.earthTracking,
+                    horizontalAccuracyM = arResult.horizontalAccuracyM,
+                    verticalAccuracyM = arResult.verticalAccuracyM,
+                    headingAccuracyDeg = arResult.headingAccuracyDeg,
+                    vps = arResult.vps,
+                    fallbackReason = arDecision.reason,
+                    error = arResult.error ?: installNote,
+                    frames = arResult.frames,
+                    packageName = context.packageName,
+                    registeredSha1 = SigningCheck.REGISTERED_SHA1,
+                    installedSha1 = installed,
+                    signingMatches = SigningCheck.matches(installed, SigningCheck.REGISTERED_SHA1),
+                    sensorHeadingDeg = pose?.headingDeg?.toFloat(),
+                    sensorPitchDeg = pose?.pitchDeg?.toFloat(),
+                    sensorRollDeg = pose?.rollDeg?.toFloat()
+                ),
+                onToggleEngine = {
+                    arCoreBroken = false
+                    onSetArEngine(if (preferArCore) "SENSOR" else "ARCORE")
+                },
+                onInstallOrUpdate = {
+                    if (!hasLocation) locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    var c: Context? = context
+                    while (c is ContextWrapper && c !is Activity) c = c.baseContext
+                    val act = c as? Activity
+                    installNote = if (act != null) "install: " + ArCoreSupport.requestInstall(act) else "no activity"
+                },
+                onClose = { showDiagnostics = false }
             )
         }
     }

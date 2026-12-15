@@ -37,6 +37,23 @@ jobs:
       - name: Assemble installable Debug APK
         run: ./gradlew :app:assembleDebug
 
+      - name: Verify APK signing SHA-1 matches the ARCore-registered fingerprint
+        run: |
+          set -euo pipefail
+          EXPECTED="DE:F0:EC:54:86:3E:59:37:36:70:8B:E7:17:8C:BD:98:94:49:6F:FB"
+          APKSIGNER="$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/*/apksigner | sort -V | tail -1)"
+          APK="$(ls app/build/outputs/apk/debug/*.apk | head -1)"
+          "$APKSIGNER" verify --print-certs "$APK" | tee signer.txt
+          ACTUAL="$(grep -m1 'certificate SHA-1 digest' signer.txt | sed 's/.*: *//' | tr -d ': ' | tr 'a-f' 'A-F')"
+          WANT="$(echo "$EXPECTED" | tr -d ':')"
+          echo "APK SHA-1:        $ACTUAL"
+          echo "Registered SHA-1: $WANT"
+          if [ "$ACTUAL" != "$WANT" ]; then
+            echo "::error::APK signing SHA-1 does not match the fingerprint registered for ARCore keyless auth"
+            exit 1
+          fi
+          echo "SHA-1 MATCH"
+
       - name: Upload KITT_HUD_V2 APK artifact
         uses: actions/upload-artifact@v4
         with:
