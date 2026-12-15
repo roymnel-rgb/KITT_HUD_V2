@@ -230,10 +230,9 @@ fun KittFullDash(
             val x = if (col == 0) 625f else 909f
             val ly = intArrayOf(218, 289, 361)[row].toFloat()
             val r = readings[i]
-            label(
-                s, "${r.label}  ${r.formattedValue}", x + 40f, ly - 2f, 208f, 24f, fs(12f),
-                if (r.isAvailable) white else Color(0xFF8C96A5), TextAlign.End
-            )
+            val ink = if (r.isAvailable) white else Color(0xFF8C96A5)
+            label(s, r.label, x + 120f, ly - 2f, 128f, 24f, fs(12f), ink, TextAlign.End)
+            label(s, r.formattedValue, x + 42f, ly - 2f, 80f, 24f, fs(13f), ink)
         }
 
         // ---- 3) Digit displays (seven-segment) ----
@@ -311,6 +310,7 @@ fun KittFullDash(
         }
 
         // ---- 5) Region markers (layout structure, used by tests and accessibility) ----
+        Box(Modifier.at(s, 46f, 38f, 533f, 20f).testTag("speed_circular_led_bar"))
         Box(Modifier.at(s, 0f, 30f, 582f, 185f).testTag("drive_speedometer_cluster"))
         Box(Modifier.at(s, 0f, 0f, 582f, 431f).testTag("drive_retro_left_panel"))
         Box(Modifier.at(s, 625f, 8f, 565f, 205f).testTag("drive_tachometer_cluster"))
