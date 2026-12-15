@@ -264,18 +264,22 @@ fun RetroUnitBox(
 fun TurquoiseSegmentedDisplay(
     text: String,
     cellCount: Int = 10,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onColorOverride: Color? = null,
+    dimColorOverride: Color? = null,
+    framed: Boolean = true
 ) {
     val colors = LocalKittColors.current
     val normalized = text.uppercase().take(cellCount).padStart(cellCount, ' ')
 
     Box(
-        modifier = modifier
+        modifier = (if (framed) modifier
             .background(colors.background)
             .border(2.dp, colors.turquoiseFrame)
             .padding(2.dp)
             .border(1.dp, colors.turquoiseFrame.copy(alpha = 0.55f))
             .padding(horizontal = 8.dp, vertical = 5.dp)
+        else modifier)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (cellCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
@@ -295,8 +299,8 @@ fun TurquoiseSegmentedDisplay(
                     h = cellH,
                     ch = ch,
                     strokeW = strokeW,
-                    onColor = colors.turquoiseOn,
-                    dimColor = colors.turquoiseDim
+                    onColor = onColorOverride ?: colors.turquoiseOn,
+                    dimColor = dimColorOverride ?: colors.turquoiseDim
                 )
             }
         }

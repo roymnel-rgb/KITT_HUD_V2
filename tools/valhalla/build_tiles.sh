@@ -25,6 +25,10 @@ valhalla_build_config \
   --mjolnir-admin /data/valhalla_tiles/admins.sqlite > valhalla.json
 valhalla_build_timezones > valhalla_tiles/timezones.sqlite
 valhalla_build_tiles -c valhalla.json region.osm.pbf
-find valhalla_tiles | sort -n | tar -cf tiles.tar --no-recursion -T -
+if command -v valhalla_build_extract >/dev/null 2>&1; then
+  valhalla_build_extract -c valhalla.json -v
+else
+  find valhalla_tiles -type f -name "*.gph" | sort -n | tar -cf tiles.tar --no-recursion -T -
+fi
 '
 echo "Done: $WORK/tiles.tar ($(du -h "$WORK/tiles.tar" | cut -f1))"

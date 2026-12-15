@@ -40,6 +40,7 @@
     <queries>
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.waze" />
+        <package android:name="com.google.ar.core" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

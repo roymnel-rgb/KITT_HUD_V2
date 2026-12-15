@@ -199,12 +199,13 @@ class V6AcceptanceTest {
         composeTestRule.onNodeWithTag("obd_slot_4_turbo_boost").assertIsDisplayed()
         composeTestRule.onNodeWithTag("obd_slot_5_engine_load").assertIsDisplayed()
 
-        // Verify non-overlapping horizontal order: Left Panel | Center Column | Right Panel
+        // Digital dashboard (FULL_DASH.png layout): speed/radio panel on the left, tachometer/gauges on the right.
+        // The voice modulator column now lives inside the left panel.
         val leftBounds = leftPanel.getUnclippedBoundsInRoot()
         val centerBounds = centerCol.getUnclippedBoundsInRoot()
         val rightBounds = rightPanel.getUnclippedBoundsInRoot()
-        assertTrue("Left panel must sit left of center voice/buttons column", leftBounds.right <= centerBounds.left)
-        assertTrue("Center column must sit left of right tachometer/telemetry panel", centerBounds.right <= rightBounds.left)
+        assertTrue("Left panel must sit left of right tachometer/telemetry panel", leftBounds.right <= rightBounds.left)
+        assertTrue("Voice modulator must sit inside the left panel", centerBounds.left >= leftBounds.left && centerBounds.right <= leftBounds.right)
 
         // Verify non-overlapping vertical order within left and right panels
         assertTrue("Speedometer must sit above lower-left turquoise display", speedBay.getUnclippedBoundsInRoot().bottom <= turquoiseBay.getUnclippedBoundsInRoot().top)

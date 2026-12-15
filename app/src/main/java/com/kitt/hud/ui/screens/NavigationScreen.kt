@@ -167,7 +167,37 @@ fun NavigationScreen(
     // ---- AR engine selection: ARCore Geospatial when usable, else sensor projection ----
     val preferArCore = settings.arEngine != "SENSOR"
     var arCoreBroken by remember { mutableStateOf(false) }
-    val arCoreUsable = remember { ArCoreSupport.isUsable(context) }
+    // Google Play Services for AR is a separate Play Store install; re-check whenever the user returns
+    // (e.g. from the Play Store) and while Google is still working out the answer.
+    var arAvailability by remember { mutableStateOf(ArCoreSupport.availability(context)) }
+    val arCoreUsable = arAvailability == "SUPPORTED_INSTALLED"
+    var arInstallPrompted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    fun findActivity(): Activity? {
+        var c: Context? = context
+        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        return c as? Activity
+    }
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) arAvailability = ArCoreSupport.availability(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(arAvailability) {
+        if (arAvailability == "UNKNOWN_CHECKING" || arAvailability == "UNKNOWN_ERROR" || arAvailability == "UNKNOWN_TIMED_OUT") {
+            kotlinx.coroutines.delay(1500)
+            arAvailability = ArCoreSupport.availability(context)
+        }
+    }
+    // First visit with ARCore missing or outdated: offer the Play Store install straight away.
+    LaunchedEffect(arAvailability, hasCamera, preferArCore) {
+        val needsInstall = arAvailability == "SUPPORTED_NOT_INSTALLED" || arAvailability == "SUPPORTED_APK_TOO_OLD"
+        if (needsInstall && hasCamera && preferArCore && !arInstallPrompted) {
+            arInstallPrompted = true
+            findActivity()?.let { ArCoreSupport.requestInstall(it) }
+        }
+    }
 
     // ---- Dashcam: CameraX owns the camera while recording, so ARCore pauses (sensor AR continues) ----
     val dashcam = remember { DashcamRecorder(context) }
@@ -378,7 +408,10 @@ fun NavigationScreen(
                 dashcamOn -> "SENSOR AR (DASHCAM ACTIVE)"
                 useArCore && arDecision.source == ArSource.GEOSPATIAL -> arResult.status
                 useArCore -> "SENSOR AR · ${arDecision.reason}"
-                preferArCore && !arCoreUsable -> "SENSOR AR (ARCORE NOT INSTALLED)"
+                preferArCore && (arAvailability == "SUPPORTED_NOT_INSTALLED" || arAvailability == "SUPPORTED_APK_TOO_OLD") ->
+                    "SENSOR AR · TAP TO INSTALL GOOGLE AR"
+                preferArCore && arAvailability.startsWith("UNSUPPORTED") -> "SENSOR AR (PHONE NOT ARCORE-CAPABLE)"
+                preferArCore && !arCoreUsable -> "SENSOR AR (CHECKING ARCORE…)"
                 preferArCore && arCoreBroken -> "SENSOR AR (ARCORE FAILED)"
                 else -> "SENSOR AR"
             }
@@ -388,7 +421,11 @@ fun NavigationScreen(
                 fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .background(NavPanel, RoundedCornerShape(10.dp))
-                    .clickable { showDiagnostics = true }
+                    .clickable {
+                        if (preferArCore && (arAvailability == "SUPPORTED_NOT_INSTALLED" || arAvailability == "SUPPORTED_APK_TOO_OLD")) {
+                            findActivity()?.let { ArCoreSupport.requestInstall(it) }
+                        } else showDiagnostics = true
+                    }
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .testTag("nav_ar_engine_chip")
             )
@@ -401,15 +438,45 @@ fun NavigationScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (!mapReady) {
-                Text(
-                    text = "OFFLINE MAP DATA NOT INSTALLED. TAP TO IMPORT tiles.tar",
-                    color = Color(0xFFFFC857), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .background(NavPanel, RoundedCornerShape(12.dp))
-                        .clickable { importPicker.launch(arrayOf("*/*")) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                        .testTag("nav_import_map_data")
-                )
+                Column(
+                    Modifier.background(NavPanel, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "OFFLINE MAP DATA NOT INSTALLED",
+                        color = Color(0xFFFFC857), fontSize = 12.sp, fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "1. DOWNLOAD GEORGIA MAPS",
+                            color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier
+                                .background(NavCyan, RoundedCornerShape(8.dp))
+                                .clickable {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                Uri.parse(GEORGIA_MAPS_URL)
+                                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .testTag("nav_download_map_data")
+                        )
+                        Text(
+                            text = "2. IMPORT tiles.tar",
+                            color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier
+                                .background(Color(0xFFFFC857), RoundedCornerShape(8.dp))
+                                .clickable { importPicker.launch(arrayOf("*/*")) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .testTag("nav_import_map_data")
+                        )
+                    }
+                }
             }
             if (importNote.isNotBlank()) Text(importNote, color = Color(0xFFB4C3D0), fontSize = 11.sp)
 
@@ -550,7 +617,7 @@ fun NavigationScreen(
                         else -> "SENSOR (GPS + COMPASS + PITCH)"
                     },
                     preferredEngine = if (preferArCore) "ARCORE" else "SENSOR",
-                    arCoreAvailability = ArCoreSupport.availability(context),
+                    arCoreAvailability = arAvailability,
                     cameraGranted = hasCamera,
                     locationGranted = hasLocation,
                     sessionState = if (useArCore) arResult.sessionState else if (arCoreBroken) "FAILED" else "NOT RUNNING",
@@ -588,6 +655,9 @@ fun NavigationScreen(
         }
     }
 }
+
+/** Release page that the "Build Georgia map tiles" GitHub workflow publishes tiles.tar to. */
+private const val GEORGIA_MAPS_URL = "https://github.com/roymnel-rgb/KITT_HUD_V2/releases/tag/maps-georgia"
 
 @Composable
 private fun StatusChip(text: String, color: Color = NavCyan) {

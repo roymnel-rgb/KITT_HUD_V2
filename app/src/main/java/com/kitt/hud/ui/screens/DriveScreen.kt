@@ -46,9 +46,7 @@ import com.kitt.hud.data.model.ObdDiagnostics
 import com.kitt.hud.data.model.VehicleTelemetry
 import com.kitt.hud.data.model.VoiceState
 import com.kitt.hud.ui.components.HamburgerMenuButton
-import com.kitt.hud.ui.components.KittRetroCenterColumn
-import com.kitt.hud.ui.components.KittRetroLeftPanel
-import com.kitt.hud.ui.components.KittRetroRightPanel
+import com.kitt.hud.ui.components.KittFullDash
 import com.kitt.hud.ui.components.PorscheAnalogueCluster
 import com.kitt.hud.ui.components.maneuverArrowIcon
 import com.kitt.hud.ui.theme.LocalKittColors
@@ -281,53 +279,27 @@ fun DriveScreen(
 
             // Main Instrument Area
             if (settings.gaugeMode == GaugeMode.DIGITAL) {
-                // Authentic K.I.T.T. Retro Electronic Dashboard (reconstructed from KITT HUD.png)
-                // Maximizes full landscape display without unused black margin beneath instruments
-                Row(
+                // Digital K.I.T.T. dashboard laid out to match FULL_DASH.png
+                KittFullDash(
+                    driveDisplay = driveDisplay,
+                    telemetry = telemetry,
+                    settings = settings,
+                    voiceState = voiceState,
+                    compassState = compassState,
+                    obdConnected = isObdConnected,
+                    gpsAvailable = gpsState.hasFix,
+                    navActive = navState.isActive,
+                    onToggleSpeedUnit = onToggleSpeedUnit,
+                    onCycleTurquoiseMode = onCycleTurquoiseMode,
+                    onVoiceTap = onVoiceCommandTap,
+                    onAutoCruiseTap = onAutoCruiseTap,
+                    onNormalCruiseTap = onNormalCruiseTap,
+                    onPursuitTap = onPursuitTap,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .testTag("drive_retro_kitt_cluster"),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    // Left: Circular LED Speedometer + Lower-Left Turquoise Display
-                    KittRetroLeftPanel(
-                        driveDisplay = driveDisplay,
-                        unit = settings.speedUnit,
-                        turquoiseMode = settings.turquoiseDisplayMode,
-                        compassState = compassState,
-                        obdConnected = isObdConnected,
-                        gpsAvailable = gpsState.hasFix,
-                        navActive = navState.isActive,
-                        onToggleSpeedUnit = onToggleSpeedUnit,
-                        onCycleTurquoiseMode = onCycleTurquoiseMode,
-                        modifier = Modifier
-                            .weight(1.16f)
-                            .fillMaxHeight()
-                    )
-
-                    // Center: 3-Column Red Voice Modulator + Orange/Yellow/Blue Pushbuttons
-                    KittRetroCenterColumn(
-                        voiceState = voiceState,
-                        onVoiceTap = onVoiceCommandTap,
-                        onAutoCruiseTap = onAutoCruiseTap,
-                        onNormalCruiseTap = onNormalCruiseTap,
-                        onPursuitTap = onPursuitTap,
-                        modifier = Modifier
-                            .weight(0.50f)
-                            .fillMaxHeight()
-                    )
-
-                    // Right: Wide Shallow Circular LED Arch Tachometer + 2x3 Six Live OBD-II Instruments
-                    KittRetroRightPanel(
-                        rpm = driveDisplay.rpm,
-                        telemetry = telemetry,
-                        settings = settings,
-                        modifier = Modifier
-                            .weight(1.48f)
-                            .fillMaxHeight()
-                    )
-                }
+                        .testTag("drive_retro_kitt_cluster")
+                )
             } else {
                 // V7.1 Porsche-inspired Five-Dial Overlapping Analogue Instrument Cluster
                 PorscheAnalogueCluster(
