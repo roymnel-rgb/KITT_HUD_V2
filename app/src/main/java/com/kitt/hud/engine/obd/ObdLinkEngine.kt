@@ -62,7 +62,13 @@ class ObdLinkEngine(private val context: Context) {
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private const val CONNECT_TIMEOUT_MS = 10_000L
         private const val MAX_CONSECUTIVE_PRIMARY_ERRORS = 6
-        private val LIKELY_OBD_KEYWORDS = listOf("OBD", "VEEPEAK", "VP11", "ELM", "CAR", "SCAN", "V-LINK")
+        /**
+         * Names of real OBD-II dongles. Deliberately excludes loose words such as "CAR" or "SCAN":
+         * a car stereo or head unit named "My Car" must never be mistaken for the adapter.
+         */
+        private val LIKELY_OBD_KEYWORDS = listOf(
+            "OBD", "VEEPEAK", "VP11", "ELM", "V-LINK", "VLINK", "VGATE", "KONNWEI", "BAFX", "ICAR"
+        )
 
         /** One Bluetooth Classic discovery sweep; the system itself caps a sweep at roughly 12 s. */
         private const val DISCOVERY_WINDOW_MS = 13_000L
@@ -190,7 +196,10 @@ class ObdLinkEngine(private val context: Context) {
             PairedObdDevice(
                 name = name,
                 address = dev.address,
-                isLikelyObd = LIKELY_OBD_KEYWORDS.any { upper.contains(it) }
+                isLikelyObd = LIKELY_OBD_KEYWORDS.any { upper.contains(it) } &&
+                    ObdAdapterDiscovery.isPlausibleAdapterClass(
+                        runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull()
+                    )
             )
         }.sortedWith(compareByDescending<PairedObdDevice> { it.isLikelyObd }.thenBy { it.name })
         _pairedDevices.value = mapped
@@ -272,9 +281,15 @@ class ObdLinkEngine(private val context: Context) {
 
             // 1 + 2: remembered adapter first, then anything already paired that looks like an OBD dongle
             val paired = refreshPairedDevices()
-            val pick = paired.firstOrNull {
+            // A dongle-looking paired device wins over a remembered one that does not look like a dongle
+            // (this heals a wrong earlier pick, e.g. the car's own Bluetooth). The remembered adapter is
+            // still preferred among the dongle-looking ones, and used as-is when none looks like a dongle.
+            val remembered = paired.firstOrNull {
                 !rememberedAddress.isNullOrBlank() && it.address.equals(rememberedAddress, ignoreCase = true)
-            } ?: paired.firstOrNull { it.isLikelyObd }
+            }
+            val pick = (if (remembered?.isLikelyObd == true) remembered else null)
+                ?: paired.firstOrNull { it.isLikelyObd }
+                ?: remembered
             if (pick != null) {
                 onAdapterSelected(pick)
                 return
@@ -634,9 +649,19 @@ class ObdLinkEngine(private val context: Context) {
         }
         insecureResult.getOrNull()?.let { return it }
 
+        // Last resort used by many ELM327 apps: connect straight to RFCOMM channel 1, skipping the
+        // SDP lookup that some budget dongles answer badly.
+        val channelResult = runCatching {
+            @Suppress("DiscouragedPrivateApi")
+            val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+            connectSocketWithTimeout(m.invoke(device, 1) as BluetoothSocket)
+        }
+        channelResult.getOrNull()?.let { return it }
+
         val secureErr = secureResult.exceptionOrNull()?.message ?: "secure RFCOMM failed"
         val insecureErr = insecureResult.exceptionOrNull()?.message ?: "insecure RFCOMM failed"
-        throw IOException("Bluetooth Classic SPP connect failed ($secureErr / $insecureErr)")
+        val channelErr = channelResult.exceptionOrNull()?.message ?: "channel-1 RFCOMM failed"
+        throw IOException("SPP connect failed (secure: $secureErr / insecure: $insecureErr / ch1: $channelErr)")
     }
 
     @SuppressLint("MissingPermission")
