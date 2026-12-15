@@ -123,6 +123,7 @@ dependencies {
   implementation(libs.arcore)
   implementation(libs.valhalla.mobile)
   implementation(libs.valhalla.models)
+  implementation(libs.valhalla.models.config)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
