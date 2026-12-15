@@ -450,6 +450,40 @@ fun PorscheAnalogueCluster(
             )
         }
 
+        // Side-dial value readouts as real Text nodes (not canvas pixels) so the live value, or
+        // an honest "N/A" when the PID is unavailable, is visible to Compose semantics/TalkBack.
+        @Composable
+        fun SideReadout(g: DialGeom, text: String, available: Boolean, tag: String) {
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (ox + (g.x - 15f) * s).roundToInt(),
+                            (oy + (g.y + g.r * 0.50f - 5f) * s).roundToInt()
+                        )
+                    }
+                    .size(with(density) { (30f * s).toDp() }, with(density) { (10f * s).toDp() })
+                    .background(Color(0xCC0A0D12), RoundedCornerShape(with(density) { (2.5f * s).toDp() }))
+                    .border(
+                        with(density) { (0.4f * s).toDp() }, PorscheClusterColors.MfdBorder,
+                        RoundedCornerShape(with(density) { (2.5f * s).toDp() })
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = text,
+                    color = if (available) PorscheClusterColors.WarmHighlight else PorscheClusterColors.MutedLabel,
+                    fontSize = with(density) { (6.0f * s).toSp() },
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+        SideReadout(PorscheLayout.LEFT, leftTemp.formattedValue, leftTemp.normalizedFraction != null, "analogue_temp_readout")
+        SideReadout(PorscheLayout.RIGHT, boostText, boostAvailable, "analogue_boost_readout")
+
         // ---- MFD overlays ----
         val mfd = PorscheLayout.MFD
         val cx = mfd.x
