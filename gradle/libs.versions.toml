@@ -45,11 +45,13 @@ googleid = "1.1.1"
 valhallaMobile = "0.6.6"
 valhallaModels = "0.6.0"
 arcore = "1.48.0"
+playServicesAuth = "21.3.0"
 
 [libraries]
 valhalla-mobile = { group = "io.github.rallista", name = "valhalla-mobile", version.ref = "valhallaMobile" }
 valhalla-models-config = { group = "io.github.rallista", name = "valhalla-models-config", version.ref = "valhallaModels" }
 valhalla-models = { group = "io.github.rallista", name = "valhalla-models", version.ref = "valhallaModels" }
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 arcore = { group = "com.google.ar", name = "core", version.ref = "arcore" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

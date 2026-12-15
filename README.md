@@ -31,5 +31,14 @@ Pure Kotlin, JVM-tested (15 tests in `RouteEngineTest.kt`):
 - `NavStateMapper`: converts progress into the existing `NavState` (lanes, distances, ETA).
 - `ArProjector` / `ArRoutePlanner`: offline AR fallback (GPS + compass + pitch) with the left-anchored crop-zoom for the phone-mount obstruction.
 
+## NAVIGATION screen (replaces AR NAVIGATION)
+Search an address, street or place, preview the route, START. Routing runs on-device (Valhalla).
+- **Map data:** build a regional `tiles.tar` with `tools/valhalla/build_tiles.sh <geofabrik .osm.pbf URL>`, then import it from the screen.
+- **Search:** Photon (OpenStreetMap) when online; saved places and recents work offline.
+- **AR:** ARCore Geospatial when installed and authorised, otherwise sensor AR (GPS + compass + pitch). Tap the AR chip to switch.
+- **ARCore authorisation (free):** enable the *ARCore API* in a Google Cloud project, then create an *OAuth client ID* (type Android) with package `com.kitt.hud.v2` and the SHA-1 of `debug.keystore` (committed, so it is stable):
+  `DE:F0:EC:54:86:3E:59:37:36:70:8B:E7:17:8C:BD:98:94:49:6F:FB`
+  See https://developers.google.com/ar/develop/authorization?platform=android
+
 ## Still to do
 Native Valhalla binding + regional tile download, ARCore Geospatial session, AR screen wiring, POIs, destination search.

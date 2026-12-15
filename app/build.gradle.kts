@@ -121,6 +121,7 @@ dependencies {
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.arcore)
+  implementation(libs.play.services.auth)
   implementation(libs.valhalla.mobile)
   implementation(libs.valhalla.models)
   implementation(libs.valhalla.models.config)
