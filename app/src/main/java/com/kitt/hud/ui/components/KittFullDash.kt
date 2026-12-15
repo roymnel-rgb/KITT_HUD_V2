@@ -239,15 +239,15 @@ fun KittFullDash(
         // ---- 3) Digit displays (seven-segment) ----
         Box(Modifier.at(s, 305f, 98f, 190f, 88f).testTag("speed_seven_segment_digits")) {
             SevenSegmentDisplay(text = speedText, digitCount = 3, activeColor = LedRed,
-                inactiveColor = DigitGhost, modifier = Modifier.fillMaxSize())
+                inactiveColor = DigitGhost, kittStyle = true, modifier = Modifier.fillMaxSize())
         }
         Box(Modifier.at(s, 27f, 153f, 123f, 40f)) {
             SevenSegmentDisplay(text = odoText, digitCount = 4, activeColor = Color(0xFFE02020),
-                inactiveColor = Color(0xFF3A0808), modifier = Modifier.fillMaxSize())
+                inactiveColor = Color(0xFF3A0808), kittStyle = true, modifier = Modifier.fillMaxSize())
         }
         Box(Modifier.at(s, 884f, 90f, 180f, 94f).testTag("rpm_seven_segment_digits")) {
             SevenSegmentDisplay(text = rpmText, digitCount = 4, activeColor = LedRed,
-                inactiveColor = DigitGhost, modifier = Modifier.fillMaxSize())
+                inactiveColor = DigitGhost, kittStyle = true, modifier = Modifier.fillMaxSize())
         }
 
         // ---- 4) Interactive keys (also carry the test tags / accessibility) ----

@@ -22,7 +22,9 @@ fun SevenSegmentDisplay(
     modifier: Modifier = Modifier,
     activeColor: Color = LocalKittColors.current.ledRed,
     glowColor: Color = LocalKittColors.current.ledRedGlow,
-    inactiveColor: Color = LocalKittColors.current.ledRedDim
+    inactiveColor: Color = LocalKittColors.current.ledRedDim,
+    /** K.I.T.T. dashboard glyphs: 9 drops D and E, 6 drops A and B. */
+    kittStyle: Boolean = false
 ) {
     val padded = text.takeLast(digitCount).padStart(digitCount, ' ')
 
@@ -36,7 +38,7 @@ fun SevenSegmentDisplay(
 
         for (i in 0 until digitCount) {
             val ch = padded[i]
-            val mask = charToSegmentMask(ch)
+            val mask = if (kittStyle) charToKittSegmentMask(ch) else charToSegmentMask(ch)
             val left = i * (cellSlotWidth + cellGap)
             drawSevenSegmentDigit(
                 origin = Offset(left, 0f),
@@ -74,6 +76,20 @@ internal fun charToSegmentMask(ch: Char): Int = when (ch) {
     '9' -> 0b1101111
     '-' -> 0b1000000
     else -> 0b0000000
+}
+
+/**
+ * K.I.T.T. dashboard numerals. Same as [charToSegmentMask] except:
+ * 9 never lights segments D and E (A, B, C, F, G only);
+ * 6 never lights segments A and B (C, D, E, F, G only).
+ */
+internal fun charToKittSegmentMask(ch: Char): Int {
+    val base = charToSegmentMask(ch)
+    return when (ch) {
+        '9' -> base and 0b0001000.inv() and 0b0010000.inv() // clear D (bit 3), E (bit 4)
+        '6' -> base and 0b0000001.inv() and 0b0000010.inv() // clear A (bit 0), B (bit 1)
+        else -> base
+    }
 }
 
 private fun DrawScope.drawSevenSegmentDigit(
