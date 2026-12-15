@@ -2,7 +2,7 @@ package com.kitt.hud.data.model
 
 enum class CockpitDestination(val route: String, val label: String) {
     DRIVE("drive", "DRIVE"),
-    AR_NAVIGATION("ar_navigation", "AR NAVIGATION"),
+    NAVIGATION("navigation", "NAVIGATION"),
     LINK("link", "K.I.T.T. LINK"),
     ECONOMY("economy", "ECONOMY"),
     MEMORY("memory", "MEMORY"),

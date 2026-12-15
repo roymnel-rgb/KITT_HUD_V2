@@ -33,7 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kitt.hud.data.model.CockpitDestination
 import com.kitt.hud.ui.components.KittUniversalMenuOverlay
-import com.kitt.hud.ui.screens.ArNavigationScreen
+import com.kitt.hud.ui.screens.NavigationScreen
 import com.kitt.hud.ui.screens.DriveScreen
 import com.kitt.hud.ui.screens.EconomyScreen
 import com.kitt.hud.ui.screens.MemoryScreen
@@ -106,6 +106,7 @@ fun KittCockpitRoot(
     val compassState by viewModel.compassState.collectAsStateWithLifecycle()
     val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
     val navState by viewModel.navState.collectAsStateWithLifecycle()
+    val navSession by viewModel.navSession.collectAsStateWithLifecycle()
     val navDiagnostics by viewModel.navDiagnostics.collectAsStateWithLifecycle()
     val laneState by viewModel.laneVisionState.collectAsStateWithLifecycle()
     val watchState by viewModel.watchState.collectAsStateWithLifecycle()
@@ -208,7 +209,7 @@ fun KittCockpitRoot(
 
     // Guarantee automatic return to landscape whenever leaving AR NAVIGATION
     LaunchedEffect(destination) {
-        if (destination != CockpitDestination.AR_NAVIGATION && isPortraitEntryMode) {
+        if (destination != CockpitDestination.NAVIGATION && isPortraitEntryMode) {
             onSetPortraitEntryMode(false)
         }
     }
@@ -261,47 +262,25 @@ fun KittCockpitRoot(
                 onNormalCruiseTap = viewModel::onNormalCruisePressed,
                 onPursuitTap = viewModel::onPursuitPressed,
                 onOpenObdLink = { viewModel.navigateTo(CockpitDestination.LINK) },
-                onOpenNav = { viewModel.navigateTo(CockpitDestination.AR_NAVIGATION) }
+                onOpenNav = { viewModel.navigateTo(CockpitDestination.NAVIGATION) }
             )
 
-            CockpitDestination.AR_NAVIGATION -> ArNavigationScreen(
+            CockpitDestination.NAVIGATION -> NavigationScreen(
                 settings = settings,
                 driveDisplay = driveDisplay,
-                laneState = laneState,
-                navState = navState,
-                navDiagnostics = navDiagnostics,
-                obdDiagnostics = obdDiagnostics,
                 gpsState = gpsState,
-                compassState = compassState,
-                voiceState = voiceState,
-                watchState = watchState,
-                activeJourney = activeJourney,
-                recordedVideos = recordedVideos,
-                laneEngine = viewModel.laneDetectionEngine,
-                isVehicleMoving = isVehicleMoving,
-                isPortraitEntryMode = isPortraitEntryMode,
-                onSetPortraitEntryMode = onSetPortraitEntryMode,
-                onLaneStateUpdated = viewModel::updateLaneVisionState,
+                navState = navState,
+                session = navSession,
+                isMapDataReady = { viewModel.valhallaEngine.isReady },
+                searchRepo = viewModel.placeSearch,
+                history = viewModel.placeHistory,
+                onPreviewRoute = viewModel::previewOfflineRoute,
+                onStartNavigation = viewModel::startOfflineNavigation,
+                onStopNavigation = viewModel::stopOfflineNavigation,
+                onImportMapData = viewModel::importMapData,
                 onCameraHealthChanged = viewModel::setCameraHealthy,
-                onUpdateCropAndZoom = { l, r, t, b, z ->
-                    viewModel.updateSettings {
-                        it.copy(cropLeft = l, cropRight = r, cropTop = t, cropBottom = b, cameraZoom = z)
-                    }
-                },
-                onSelectNavProvider = viewModel::setPreferredNavProvider,
-                onSetDestination = viewModel::setNavDestination,
-                onLaunchNavigation = viewModel::launchNavigation,
-                onClearRoute = viewModel::clearNavRoute,
-                onRefreshNotificationAccess = viewModel::refreshNavNotificationAccess,
-                onToggleSpeedUnit = viewModel::toggleSpeedUnit,
-                onVoiceCommandTap = triggerVoiceCommand,
-                onOpenObdLink = { viewModel.navigateTo(CockpitDestination.LINK) },
-                onToggleJourneyRecording = toggleJourneyWithNotificationCheck,
-                onCreateVideoFile = viewModel::createNextVideoFile,
-                onVideoRecordingChanged = viewModel::onVideoRecordingChanged,
                 onOpenMenu = { menuOpen = true }
             )
-
             CockpitDestination.LINK -> ObdLinkScreen(
                 diagnostics = obdDiagnostics,
                 telemetry = telemetry,
@@ -358,7 +337,7 @@ fun KittCockpitRoot(
                         context.startActivity(Intent.createChooser(intent, "Share Journey GPX"))
                     }
                 },
-                onOpenVisionForVideo = { viewModel.navigateTo(CockpitDestination.AR_NAVIGATION) },
+                onOpenVisionForVideo = { viewModel.navigateTo(CockpitDestination.NAVIGATION) },
                 onShareVideo = { file ->
                     viewModel.createShareVideoIntent(file)?.let { intent ->
                         context.startActivity(Intent.createChooser(intent, "Share K.I.T.T. Video"))

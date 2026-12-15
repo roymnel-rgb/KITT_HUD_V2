@@ -259,7 +259,7 @@ private fun QuickMenuChip(
 
 private fun destinationIcon(dest: CockpitDestination): ImageVector = when (dest) {
     CockpitDestination.DRIVE -> Icons.Filled.DirectionsCar
-    CockpitDestination.AR_NAVIGATION -> Icons.Filled.Navigation
+    CockpitDestination.NAVIGATION -> Icons.Filled.Navigation
     CockpitDestination.LINK -> Icons.Filled.BluetoothConnected
     CockpitDestination.ECONOMY -> Icons.Filled.LocalGasStation
     CockpitDestination.MEMORY -> Icons.Filled.History

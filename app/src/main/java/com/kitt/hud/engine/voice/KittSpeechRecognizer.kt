@@ -30,7 +30,7 @@ object VoiceCommandParser {
                 VoiceCommandAction.Navigate(CockpitDestination.DRIVE)
             text.contains("vision") || text.contains("lane") || text.contains("camera") || text.contains("ar") ||
                 text.contains("navigation") || text.contains("route") || text.contains("map") || text.contains("nav") ->
-                VoiceCommandAction.Navigate(CockpitDestination.AR_NAVIGATION)
+                VoiceCommandAction.Navigate(CockpitDestination.NAVIGATION)
             text.contains("obd") || text.contains("scanner") || text.contains("link") ->
                 if (text.contains("connect")) VoiceCommandAction.ConnectObd
                 else VoiceCommandAction.Navigate(CockpitDestination.LINK)

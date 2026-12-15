@@ -101,7 +101,15 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     val voiceState: StateFlow<VoiceState> = voiceEngine.voiceState
     private val journeyCalculator = JourneyCalculationEngine()
     private val journeyTick = MutableStateFlow(System.currentTimeMillis())
-    val navState: StateFlow<NavState> = combine(navEngine.navState, journeyTick) { raw, now ->
+    val offlineNavigation = app.offlineNavigation
+    val navSession: StateFlow<com.kitt.hud.engine.route.NavSession> = offlineNavigation.session
+    val valhallaEngine = app.valhallaEngine
+    val placeSearch = app.placeSearch
+    val placeHistory = app.placeHistory
+
+    val navState: StateFlow<NavState> = combine(navEngine.navState, offlineNavigation.navState, journeyTick) { notifRaw, offline, now ->
+        // The on-device Valhalla trip, when running, takes priority over the notification-based fallback.
+        val raw = if (offline.isActive) offline else notifRaw
         val cfg = settings.value
         val tel = telemetry.value
         val gps = gpsState.value
@@ -197,6 +205,21 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     init {
         refreshVideos()
         startTelemetryOrchestrator()
+        // Feed every GPS fix to the on-device Valhalla trip tracker (no-op when no trip is running)
+        viewModelScope.launch {
+            gpsState.collect { gps ->
+                offlineNavigation.metric = settings.value.speedUnit == SpeedUnit.KMH
+                val lat = gps.latitude
+                val lng = gps.longitude
+                if (gps.hasFix && lat != null && lng != null) {
+                    offlineNavigation.onLocation(
+                        com.kitt.hud.engine.route.LatLng(lat, lng),
+                        (gps.accuracyMeters ?: 8f).toDouble(),
+                        gps.bearingDeg?.toDouble()
+                    )
+                }
+            }
+        }
         // Auto-connect to the remembered Veepeak / OBD-II scanner & keep Financial Guardian synced with DataStore settings
         viewModelScope.launch {
             settings.collect { cfg ->
@@ -363,7 +386,7 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
         if (currentNav.isActive && currentNav.destinationName.isNotBlank()) {
             launchNavigation(currentNav.destinationName, settings.value.preferredNavProvider)
         }
-        _currentDestination.value = CockpitDestination.AR_NAVIGATION
+        _currentDestination.value = CockpitDestination.NAVIGATION
     }
 
     /**
@@ -465,7 +488,39 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearNavRoute() {
         navEngine.clearRoute()
+        offlineNavigation.stop()
     }
+
+    /** Computes an offline route from the current GPS position and shows the preview. */
+    fun previewOfflineRoute(place: com.kitt.hud.engine.search.Place) {
+        val gps = gpsState.value
+        val lat = gps.latitude
+        val lng = gps.longitude
+        offlineNavigation.metric = settings.value.speedUnit == SpeedUnit.KMH
+        if (lat == null || lng == null) {
+            offlineNavigation.stop()
+            return
+        }
+        placeHistory.addRecent(place)
+        offlineNavigation.preview(com.kitt.hud.engine.route.LatLng(lat, lng), place, gps.bearingDeg?.toDouble())
+    }
+
+    fun startOfflineNavigation() = offlineNavigation.start()
+
+    /** Installs a user-picked Valhalla tile extract; reports the outcome on the main thread. */
+    fun importMapData(uri: android.net.Uri, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(kotlinx.coroutines.Dispatchers.IO) { valhallaEngine.importTiles(uri) }
+            onDone(
+                result.fold(
+                    onSuccess = { "MAP DATA INSTALLED (${it / 1_048_576} MB)" },
+                    onFailure = { "IMPORT FAILED: ${it.message}" }
+                )
+            )
+        }
+    }
+
+    fun stopOfflineNavigation() = offlineNavigation.stop()
 
     fun logFuelFillUp(
         gallons: Double,

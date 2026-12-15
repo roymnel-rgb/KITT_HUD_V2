@@ -134,7 +134,7 @@ class KittCockpitRegressionTest {
 
     @Test
     fun `voice command parser and nav maneuver parser classify actions accurately`() {
-        assertEquals(VoiceCommandAction.Navigate(CockpitDestination.AR_NAVIGATION), VoiceCommandParser.parse("Open vision camera"))
+        assertEquals(VoiceCommandAction.Navigate(CockpitDestination.NAVIGATION), VoiceCommandParser.parse("Open vision camera"))
         assertEquals(VoiceCommandAction.ToggleGaugeMode, VoiceCommandParser.parse("Switch to analogue gauges"))
         assertEquals(VoiceCommandAction.RequestStatusReport, VoiceCommandParser.parse("KITT status report"))
         assertEquals(ManeuverType.TURN_LEFT, NavigationStateEngine.parseManeuverKeyword("Turn left onto US-27"))

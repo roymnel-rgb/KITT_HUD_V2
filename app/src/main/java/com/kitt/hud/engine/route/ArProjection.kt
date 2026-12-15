@@ -4,52 +4,81 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
 
-/** A projected AR marker. [x]/[y] are pixels in the displayed (cropped) view. */
+/** A projected AR marker. [x]/[y] are pixels in the displayed view. */
 data class ArScreenPoint(val x: Float, val y: Float, val distanceM: Double, val scale: Float)
 
 /**
- * Offline AR fallback: projects route points onto the camera image using only GPS position,
- * compass heading and device pitch. Used when ARCore Geospatial (VPS) is unavailable or has not
- * localised yet, so the route arrows still appear without any network.
+ * The part of the full camera frame that is actually shown: digital/hardware zoom centred on the
+ * frame, then the asymmetric mount-obstruction crop (e.g. 8% off the right edge) removed.
+ * Coordinates are fractions of the full frame: u left->right, v top->bottom.
+ */
+data class ViewWindow(val u0: Double, val u1: Double, val v0: Double, val v1: Double) {
+    val width: Double get() = u1 - u0
+    val height: Double get() = v1 - v0
+
+    companion object {
+        fun from(zoom: Float, cropLeft: Float, cropRight: Float, cropTop: Float, cropBottom: Float): ViewWindow {
+            val z = zoom.coerceAtLeast(1f).toDouble()
+            val w0 = 1.0 / z
+            val cl = cropLeft.coerceIn(0f, 0.42f)
+            val cr = cropRight.coerceIn(0f, 0.42f)
+            val ct = cropTop.coerceIn(0f, 0.42f)
+            val cb = cropBottom.coerceIn(0f, 0.42f)
+            return ViewWindow(
+                0.5 - w0 / 2 + cl * w0, 0.5 + w0 / 2 - cr * w0,
+                0.5 - w0 / 2 + ct * w0, 0.5 + w0 / 2 - cb * w0
+            )
+        }
+    }
+}
+
+/**
+ * Offline AR projection: places route points on the camera image using only GPS position,
+ * compass heading, device pitch and roll. Used by the sensor-AR mode and whenever ARCore
+ * Geospatial is unavailable, so route arrows still show with no network.
  *
  * Camera frame: +x right, +y up, +z forward. Ground markers sit [cameraHeightM] below the lens.
- * The phone mount hides the right edge of the image, so the view shows only the left
- * 1/[cropZoom] of the full camera frame, stretched to the screen (left-anchored crop-zoom).
+ * [hFovDeg]/[vFovDeg] describe the full frame at 1x; zoom and mount crop come from [window].
  */
 class ArProjector(
     private val viewWidthPx: Float,
     private val viewHeightPx: Float,
-    private val hFovDeg: Double = 65.0,
-    private val vFovDeg: Double = 50.0,
+    private val hFovDeg: Double = 70.0,
+    private val vFovDeg: Double = 43.0,
     private val cameraHeightM: Double = 1.2,
-    private val cropZoom: Double = 1.0
+    private val window: ViewWindow = ViewWindow(0.0, 1.0, 0.0, 1.0)
 ) {
     fun project(
         camera: LatLng,
         cameraHeadingDeg: Double,
         cameraPitchDeg: Double,
         point: LatLng,
-        pointHeightM: Double = 0.0
+        pointHeightM: Double = 0.0,
+        cameraRollDeg: Double = 0.0
     ): ArScreenPoint? {
         val dist = GeoMath.distanceM(camera, point)
         val yaw = Math.toRadians(GeoMath.angleDiffDeg(cameraHeadingDeg, GeoMath.bearingDeg(camera, point)))
-        val right = dist * sin(yaw)
-        val forward = dist * cos(yaw)
-        val up = pointHeightM - cameraHeightM
+        val rightW = dist * sin(yaw)
+        val forwardW = dist * cos(yaw)
+        val upW = pointHeightM - cameraHeightM
 
         val pitch = Math.toRadians(cameraPitchDeg) // positive = camera tilted up
-        val zc = forward * cos(pitch) + up * sin(pitch)
-        val yc = up * cos(pitch) - forward * sin(pitch)
+        val zc = forwardW * cos(pitch) + upW * sin(pitch)
+        val yPitched = upW * cos(pitch) - forwardW * sin(pitch)
         if (zc < 0.5) return null
 
-        val u = 0.5 + (right / zc) / (2 * tan(Math.toRadians(hFovDeg / 2)))   // 0..1 over full frame
-        val v = 0.5 - (yc / zc) / (2 * tan(Math.toRadians(vFovDeg / 2)))      // 0..1 over full frame
-        val uCropped = u * cropZoom                                            // left-anchored crop
-        val vCropped = 0.5 + (v - 0.5) * cropZoom
-        if (uCropped < -0.1 || uCropped > 1.1 || vCropped < -0.1 || vCropped > 1.1) return null
+        val roll = Math.toRadians(cameraRollDeg) // positive = camera right side tilted up
+        val xc = rightW * cos(roll) + yPitched * sin(roll)
+        val yc = -rightW * sin(roll) + yPitched * cos(roll)
 
-        val scale = (cropZoom * (12.0 / (dist + 12.0)) * 3.0).toFloat().coerceIn(0.15f, 1.5f)
-        return ArScreenPoint((uCropped * viewWidthPx).toFloat(), (vCropped * viewHeightPx).toFloat(), dist, scale)
+        val uFull = 0.5 + (xc / zc) / (2 * tan(Math.toRadians(hFovDeg / 2)))
+        val vFull = 0.5 - (yc / zc) / (2 * tan(Math.toRadians(vFovDeg / 2)))
+        val u = (uFull - window.u0) / window.width
+        val v = (vFull - window.v0) / window.height
+        if (u < -0.15 || u > 1.15 || v < -0.15 || v > 1.15) return null
+
+        val scale = ((1.0 / window.width) * (12.0 / (dist + 12.0)) * 3.0).toFloat().coerceIn(0.15f, 1.5f)
+        return ArScreenPoint((u * viewWidthPx).toFloat(), (v * viewHeightPx).toFloat(), dist, scale)
     }
 }
 
@@ -84,3 +113,27 @@ object ArRoutePlanner {
         return p to GeoMath.bearingDeg(a, b)
     }
 }
+
+/** Chevron outline in metres, in the local (forward, right) frame; rotated to a bearing at draw time. */
+object ArChevronShape {
+    private val LOCAL = listOf(
+        1.0 to 0.0, -0.6 to 1.4, -1.2 to 1.4, 0.2 to 0.0, -1.2 to -1.4, -0.6 to -1.4
+    )
+
+    /** East/north offsets (metres) of each outline vertex for a chevron pointing along [bearingDeg]. */
+    fun offsetsEastNorth(bearingDeg: Double, scale: Double = 1.0): List<Pair<Double, Double>> {
+        val b = Math.toRadians(bearingDeg)
+        return LOCAL.map { (fwd, right) ->
+            val f = fwd * scale
+            val r = right * scale
+            (f * sin(b) + r * cos(b)) to (f * cos(b) - r * sin(b))
+        }
+    }
+
+    /** Geographic position of an east/north offset from [center] (small distances only). */
+    fun offsetPoint(center: LatLng, eastM: Double, northM: Double): LatLng =
+        LatLng(center.lat + northM / 110_540.0, center.lng + eastM / (111_320.0 * cos(Math.toRadians(center.lat))))
+}
+
+/** A chevron ready to draw: outline in screen pixels plus how far away it is. */
+data class ArChevronScreen(val outline: List<Pair<Float, Float>>, val distanceM: Double)

@@ -140,14 +140,32 @@ class ArProjectionTest {
         assertTrue(proj.project(cam, 0.0, 0.0, GeoMath.destination(cam, 180.0, 30.0)) == null)
     }
 
-    @Test fun cropZoomPushesRightEdgeOffscreen() {
-        val full = ArProjector(1000f, 500f, cropZoom = 1.0)
-        val zoomed = ArProjector(1000f, 500f, cropZoom = 1.4)
-        val target = GeoMath.destination(cam, 25.0, 60.0) // right of centre
-        val a = full.project(cam, 0.0, 0.0, target)!!
-        val b = zoomed.project(cam, 0.0, 0.0, target)
-        assertTrue(b == null || b.x > a.x)
+    @Test fun viewWindowCropsRightEdgeAndZoomsCentre() {
+        val w = ViewWindow.from(2.0f, 0f, 0.08f, 0f, 0f)
+        assertEquals(0.25, w.u0, 1e-9)
+        assertEquals(0.75 - 0.08 * 0.5, w.u1, 1e-9)
+        assertEquals(0.25, w.v0, 1e-9)
+        assertEquals(0.75, w.v1, 1e-9)
     }
+
+    @Test fun zoomMovesOffCentreTargetsFurtherOut() {
+        val full = ArProjector(1000f, 500f)
+        val zoomed = ArProjector(1000f, 500f, window = ViewWindow.from(2.0f, 0f, 0f, 0f, 0f))
+        val target = GeoMath.destination(cam, 10.0, 60.0)
+        val a = full.project(cam, 0.0, 0.0, target)!!
+        val b = zoomed.project(cam, 0.0, 0.0, target)!!
+        assertTrue(b.x - 500f > a.x - 500f)
+    }
+
+    @Test fun rollTiltsTheHorizon() {
+        val proj = ArProjector(1000f, 500f)
+        val target = GeoMath.destination(cam, 90.0, 50.0) // beside the camera, ahead-right
+        val level = proj.project(cam, 75.0, 0.0, target, cameraHeightM2())!!
+        val rolled = proj.project(cam, 75.0, 0.0, target, cameraHeightM2(), cameraRollDeg = 10.0)!!
+        assertTrue(rolled.y > level.y) // camera right side up -> things on the right appear lower
+    }
+
+    private fun cameraHeightM2() = 1.2 // point at lens height so it sits on the horizon
 
     @Test fun chevronsAreSpacedAlongRoute() {
         val pts = listOf(LatLng(40.0, -74.0), LatLng(40.001, -74.0), LatLng(40.002, -74.0))

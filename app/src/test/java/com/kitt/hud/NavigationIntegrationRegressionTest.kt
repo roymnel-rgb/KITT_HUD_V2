@@ -21,7 +21,6 @@ import com.kitt.hud.data.model.VehicleTelemetry
 import com.kitt.hud.data.model.VoiceState
 import com.kitt.hud.engine.nav.NavigationStateEngine
 import com.kitt.hud.engine.vision.LaneDetectionEngine
-import com.kitt.hud.ui.screens.ArNavigationScreen
 import com.kitt.hud.ui.screens.DriveScreen
 import com.kitt.hud.ui.theme.KittHudTheme
 import org.junit.Assert.assertEquals
@@ -148,74 +147,5 @@ class NavigationIntegrationRegressionTest {
         composeRule.onNodeWithTag("drive_nav_maneuver_icon", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("drive_scrolling_street_name", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("8.4 MI • 12 min • ETA 4:35 PM", useUnmergedTree = true).assertIsDisplayed()
-    }
-
-    @Test
-    fun arNavigationScreen_rendersCentralizedNavStateOverlayAndDiagnosticsDrawer() {
-        val engine = NavigationStateEngine()
-        engine.applyNavigationReading(
-            NavigationReading(
-                streetName = "Maple St",
-                nextInstruction = "Turn left onto Maple St",
-                maneuver = ManeuverType.TURN_LEFT,
-                etaText = "5:10 PM",
-                remainingTimeText = "9 min",
-                remainingDistanceText = "4.2 MI",
-                nextTurnDistanceText = "500 FT",
-                laneGuidance = listOf("↰", "↑")
-            )
-        )
-        val navState = engine.navState.value
-        val navDiag = engine.navDiagnostics.value
-
-        composeRule.setContent {
-            KittHudTheme {
-                ArNavigationScreen(
-                    settings = CockpitSettings(),
-                    driveDisplay = DriveDisplayState(speedDisplayValue = 35),
-                    laneState = LaneVisionState(),
-                    navState = navState,
-                    navDiagnostics = navDiag,
-                    obdDiagnostics = ObdDiagnostics(),
-                    gpsState = GpsState(hasFix = true, latitude = 33.5801, longitude = -85.0766, accuracyMeters = 6f),
-                    compassState = CompassState(headingDeg = 270f, cardinal = "W"),
-                    voiceState = VoiceState(),
-                    watchState = SystemWatchState(),
-                    activeJourney = ActiveJourneyState(),
-                    recordedVideos = emptyList(),
-                    laneEngine = LaneDetectionEngine(),
-                    isVehicleMoving = false,
-                    isPortraitEntryMode = false,
-                    onSetPortraitEntryMode = {},
-                    onLaneStateUpdated = {},
-                    onCameraHealthChanged = {},
-                    onUpdateCropAndZoom = { _, _, _, _, _ -> },
-                    onSelectNavProvider = {},
-                    onSetDestination = { _, _, _, _ -> },
-                    onLaunchNavigation = { _, _ -> },
-                    onClearRoute = {},
-                    onRefreshNotificationAccess = {},
-                    onToggleSpeedUnit = {},
-                    onVoiceCommandTap = {},
-                    onOpenObdLink = {},
-                    onCreateVideoFile = { File("tmp.mp4") },
-                    onVideoRecordingChanged = { _, _ -> },
-                    onOpenMenu = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("vision_nav_panel").assertIsDisplayed()
-        composeRule.onNodeWithTag("vision_nav_maneuver_icon").assertIsDisplayed()
-        composeRule.onNodeWithTag("vision_green_street_strip").assertIsDisplayed()
-        composeRule.onNodeWithText("500 FT", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("4.2 MI", useUnmergedTree = true).assertIsDisplayed()
-
-        // Open stationary calibration & diagnostics drawer and confirm diagnostics panel is visible
-        composeRule.onNodeWithTag("vision_calibration_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("vision_calibration_panel").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_diagnostics_panel").assertExists()
     }
 }

@@ -8,6 +8,15 @@ import com.kitt.hud.engine.memory.JourneyRecordingController
 import com.kitt.hud.engine.memory.JourneyRepository
 import com.kitt.hud.engine.nav.NavigationStateEngine
 import com.kitt.hud.engine.obd.ObdLinkEngine
+import com.kitt.hud.engine.route.OfflineNavigationController
+import com.kitt.hud.engine.route.OfflineRouter
+import com.kitt.hud.engine.route.ValhallaEngine
+import com.kitt.hud.engine.search.KeyValueStore
+import com.kitt.hud.engine.search.PlaceHistory
+import com.kitt.hud.engine.search.PlaceSearchRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import com.kitt.hud.engine.sensors.GpsAndCompassEngine
 import com.kitt.hud.engine.sensors.SystemWatchEngine
 import com.kitt.hud.engine.vision.LaneDetectionEngine
@@ -37,6 +46,14 @@ class KittCockpitApplication : Application() {
         private set
     lateinit var fuelEconomyRepository: FuelEconomyRepository
         private set
+    lateinit var valhallaEngine: ValhallaEngine
+        private set
+    lateinit var placeSearch: PlaceSearchRepository
+        private set
+    lateinit var placeHistory: PlaceHistory
+        private set
+    lateinit var offlineNavigation: OfflineNavigationController
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -54,5 +71,18 @@ class KittCockpitApplication : Application() {
             journeyRecordingController.onLocationUpdate(location)
         }
         fuelEconomyRepository = FuelEconomyRepository(database.fuelDao())
+
+        valhallaEngine = ValhallaEngine(this)
+        placeSearch = PlaceSearchRepository()
+        val prefs = getSharedPreferences("nav_places", MODE_PRIVATE)
+        placeHistory = PlaceHistory(object : KeyValueStore {
+            override fun get(key: String): String? = prefs.getString(key, null)
+            override fun put(key: String, value: String) { prefs.edit().putString(key, value).apply() }
+        })
+        offlineNavigation = OfflineNavigationController(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            routerProvider = { if (valhallaEngine.isReady) OfflineRouter(valhallaEngine) else null },
+            workDispatcher = Dispatchers.Default
+        )
     }
 }

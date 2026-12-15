@@ -1,0 +1,392 @@
+package com.kitt.hud.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.hardware.GeomagneticField
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.core.CameraSelector
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.kitt.hud.data.model.CockpitSettings
+import com.kitt.hud.data.model.DriveDisplayState
+import com.kitt.hud.data.model.GpsState
+import com.kitt.hud.data.model.NavState
+import com.kitt.hud.data.model.SpeedUnit
+import com.kitt.hud.engine.ar.ArCoreFrameResult
+import com.kitt.hud.engine.ar.ArCoreSupport
+import com.kitt.hud.engine.ar.DevicePose
+import com.kitt.hud.engine.ar.DevicePoseSensor
+import com.kitt.hud.engine.ar.GeospatialArView
+import com.kitt.hud.engine.route.ArRoutePlanner
+import com.kitt.hud.engine.route.LatLng
+import com.kitt.hud.engine.route.NavSession
+import com.kitt.hud.engine.route.NavStateMapper
+import com.kitt.hud.engine.route.NavStatus
+import com.kitt.hud.engine.route.ViewWindow
+import com.kitt.hud.engine.search.Place
+import com.kitt.hud.engine.search.PlaceHistory
+import com.kitt.hud.engine.search.PlaceSearchRepository
+import com.kitt.hud.engine.vision.CameraCoordinateMapper
+import com.kitt.hud.engine.vision.CameraCropConfig
+import com.kitt.hud.ui.components.ArChevronCanvas
+import com.kitt.hud.ui.components.ArHudStrip
+import com.kitt.hud.ui.components.NavSearchPanel
+import com.kitt.hud.ui.components.SensorArOverlay
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+private val NavCyan = Color(0xFF38C8FF)
+private val NavPanel = Color(0xE6070B10)
+
+/**
+ * NAVIGATION: an AR-style Google Maps. Search any address, street or place, preview the route,
+ * then drive with route chevrons painted on the live camera view. Routing is fully on-device
+ * (Valhalla). AR uses ARCore Geospatial when available and falls back to a sensor-based
+ * projection otherwise, so it still works with no network and no ARCore.
+ */
+@Composable
+fun NavigationScreen(
+    settings: CockpitSettings,
+    driveDisplay: DriveDisplayState,
+    gpsState: GpsState,
+    navState: NavState,
+    session: NavSession,
+    isMapDataReady: () -> Boolean,
+    searchRepo: PlaceSearchRepository,
+    history: PlaceHistory,
+    onPreviewRoute: (Place) -> Unit,
+    onStartNavigation: () -> Unit,
+    onStopNavigation: () -> Unit,
+    onImportMapData: (Uri, (String) -> Unit) -> Unit,
+    onCameraHealthChanged: (Boolean) -> Unit,
+    onOpenMenu: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val view = LocalView.current
+    val prefs = remember { context.getSharedPreferences("nav_ui", android.content.Context.MODE_PRIVATE) }
+
+    var hasCamera by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        hasCamera = it
+        onCameraHealthChanged(it)
+    }
+
+    var showSearch by remember { mutableStateOf(false) }
+    var mapReady by remember { mutableStateOf(isMapDataReady()) }
+    var importNote by remember { mutableStateOf("") }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importNote = "IMPORTING MAP DATA…"
+            onImportMapData(uri) { msg ->
+                importNote = msg
+                mapReady = isMapDataReady()
+            }
+        }
+    }
+
+    // ---- AR engine selection: ARCore Geospatial when usable, else sensor projection ----
+    var preferArCore by remember { mutableStateOf(prefs.getString("ar_engine", "ARCORE") != "SENSOR") }
+    var arCoreBroken by remember { mutableStateOf(false) }
+    val arCoreUsable = remember { ArCoreSupport.isUsable(context) }
+    val useArCore = hasCamera && preferArCore && arCoreUsable && !arCoreBroken
+    var arResult by remember { mutableStateOf(ArCoreFrameResult()) }
+
+    val window = remember(settings.cameraZoom, settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom) {
+        ViewWindow.from(settings.cameraZoom, settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom)
+    }
+
+    // ---- Sensor pose (only needed when ARCore is not driving the camera) ----
+    val poseState = remember { mutableStateOf<DevicePose?>(null) }
+    val poseSensor = remember { DevicePoseSensor(context) { view.display?.rotation ?: 0 } }
+    DisposableEffect(useArCore, hasCamera) {
+        if (hasCamera && !useArCore && poseSensor.isAvailable) {
+            poseSensor.onPose = { poseState.value = it }
+            poseSensor.start()
+        }
+        onDispose { poseSensor.stop(); poseSensor.onPose = null }
+    }
+    val gpsLatLng = if (gpsState.hasFix && gpsState.latitude != null && gpsState.longitude != null) {
+        LatLng(gpsState.latitude, gpsState.longitude)
+    } else null
+    LaunchedEffect(gpsLatLng?.lat?.times(100)?.roundToInt(), gpsLatLng?.lng?.times(100)?.roundToInt()) {
+        gpsLatLng?.let {
+            poseSensor.declinationDeg = GeomagneticField(it.lat.toFloat(), it.lng.toFloat(), 0f, System.currentTimeMillis()).declination
+        }
+    }
+
+    val route = session.route
+    val showRoute = route != null && session.status in setOf(NavStatus.PREVIEW, NavStatus.NAVIGATING, NavStatus.REROUTING, NavStatus.ARRIVED)
+    val progressM = session.progress?.progressM ?: 0.0
+    val camPos = session.progress?.snapped ?: gpsLatLng
+    // Sensor mode re-plans every metre; ARCore mode only when the window moves 4 m (anchors are costly).
+    val sensorTargets = remember(route, progressM.roundToInt(), showRoute) {
+        if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, progressM, 6.0, 75.0, 8.0) else emptyList()
+    }
+    val arCoreTargets = remember(route, floor(progressM / 4.0), showRoute) {
+        if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, floor(progressM / 4.0) * 4.0, 7.0, 70.0, 8.0) else emptyList()
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(Color.Black).testTag("navigation_screen")) {
+
+        // 1) Camera + AR layer
+        if (!hasCamera) {
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("CAMERA ACCESS NEEDED FOR AR NAVIGATION", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    "GRANT CAMERA", color = NavCyan, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(top = 12.dp).clickable { cameraPermission.launch(Manifest.permission.CAMERA) }
+                )
+            }
+        } else if (useArCore) {
+            GeospatialArView(
+                targets = arCoreTargets,
+                window = window,
+                onResult = {
+                    arResult = it
+                    if (it.status.startsWith("AR UNAVAILABLE") || it.status.startsWith("GEOSPATIAL NOT SUPPORTED") ||
+                        it.status.startsWith("AR CAMERA UNAVAILABLE")
+                    ) arCoreBroken = true
+                },
+                modifier = Modifier.fillMaxSize().clipToBounds()
+            )
+            ArChevronCanvas(arResult.chevrons)
+        } else {
+            val cropConfig = remember(settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom, settings.cameraZoom) {
+                CameraCropConfig(settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom, settings.cameraZoom)
+            }
+            Box(Modifier.fillMaxSize().clipToBounds()) {
+                AndroidView(
+                    factory = { ctx ->
+                        val previewView = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+                        val future = ProcessCameraProvider.getInstance(ctx)
+                        future.addListener({
+                            runCatching {
+                                val provider = future.get()
+                                val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+                                provider.unbindAll()
+                                val cam = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                                val z = cam.cameraInfo.zoomState.value
+                                cam.cameraControl.setZoomRatio(
+                                    CameraCoordinateMapper.clampZoomRatio(settings.cameraZoom, z?.minZoomRatio ?: 1f, z?.maxZoomRatio ?: 5f)
+                                )
+                                onCameraHealthChanged(true)
+                            }.onFailure { onCameraHealthChanged(false) }
+                        }, ContextCompat.getMainExecutor(ctx))
+                        previewView
+                    },
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val tf = CameraCoordinateMapper.computePreviewTransform(size.width, size.height, cropConfig)
+                        scaleX = tf.scaleX; scaleY = tf.scaleY
+                        translationX = tf.translationX; translationY = tf.translationY
+                    }
+                )
+                SensorArOverlay(poseState, camPos, sensorTargets, window)
+            }
+        }
+
+        // 2) Top bar: menu, search pill, AR status
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            IconButton(
+                onClick = onOpenMenu,
+                modifier = Modifier.background(NavPanel, RoundedCornerShape(12.dp)).testTag("nav_menu_button")
+            ) { Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = Color.White) }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .background(NavPanel, RoundedCornerShape(24.dp))
+                    .border(BorderStroke(1.dp, NavCyan.copy(alpha = 0.5f)), RoundedCornerShape(24.dp))
+                    .clickable { showSearch = true }
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("nav_search_pill"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = NavCyan, modifier = Modifier.size(20.dp))
+                Text(
+                    text = session.destination?.name ?: "Search here",
+                    color = if (session.destination != null) Color.White else Color(0xFF93A1AE),
+                    fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 10.dp)
+                )
+            }
+
+            val arLabel = when {
+                !hasCamera -> "NO CAMERA"
+                useArCore -> arResult.status
+                preferArCore && !arCoreUsable -> "SENSOR AR (ARCORE NOT INSTALLED)"
+                preferArCore && arCoreBroken -> "SENSOR AR (ARCORE FAILED)"
+                else -> "SENSOR AR"
+            }
+            Text(
+                text = arLabel,
+                color = if (useArCore && arResult.trackingGood) Color(0xFF3DFF8A) else Color(0xFFFFC857),
+                fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(NavPanel, RoundedCornerShape(10.dp))
+                    .clickable {
+                        preferArCore = !preferArCore
+                        arCoreBroken = false
+                        prefs.edit().putString("ar_engine", if (preferArCore) "ARCORE" else "SENSOR").apply()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .testTag("nav_ar_engine_chip")
+            )
+        }
+
+        // 3) Bottom area by trip state
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!mapReady) {
+                Text(
+                    text = "OFFLINE MAP DATA NOT INSTALLED. TAP TO IMPORT tiles.tar",
+                    color = Color(0xFFFFC857), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(NavPanel, RoundedCornerShape(12.dp))
+                        .clickable { importPicker.launch(arrayOf("*/*")) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("nav_import_map_data")
+                )
+            }
+            if (importNote.isNotBlank()) Text(importNote, color = Color(0xFFB4C3D0), fontSize = 11.sp)
+
+            when (session.status) {
+                NavStatus.CALCULATING, NavStatus.REROUTING ->
+                    StatusChip(session.message.ifBlank { "CALCULATING ROUTE" })
+                NavStatus.ERROR -> StatusChip(session.message.ifBlank { "ROUTE FAILED" }, Color(0xFFFF6B6B))
+                NavStatus.PREVIEW -> if (route != null) {
+                    Row(
+                        Modifier
+                            .background(NavPanel, RoundedCornerShape(16.dp))
+                            .border(BorderStroke(1.dp, NavCyan.copy(alpha = 0.55f)), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                            .testTag("nav_route_preview"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        Column {
+                            Text(
+                                NavStateMapper.durationText(route.timeSec),
+                                color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                NavStateMapper.distanceText(route.lengthM, settings.speedUnit == SpeedUnit.KMH) + " · " + route.destinationName,
+                                color = Color(0xFF93A1AE), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        PillButton("CANCEL", Color(0xFF1A2430), Color.White, "nav_cancel") { onStopNavigation() }
+                        PillButton("START", NavCyan, Color.Black, "nav_start") { onStartNavigation() }
+                    }
+                }
+                NavStatus.NAVIGATING -> {
+                    val kmh = settings.speedUnit == SpeedUnit.KMH
+                    val limit = session.speedLimitKmh?.let { if (kmh) it else (it * 0.621371).roundToInt() }
+                    ArHudStrip(
+                        navState = navState,
+                        speedText = driveDisplay.speedDisplayValue?.toString() ?: "--",
+                        speedUnit = settings.speedUnit.label,
+                        speedLimit = limit
+                    )
+                    PillButton("END", Color(0xFFB3261E), Color.White, "nav_end") { onStopNavigation() }
+                }
+                NavStatus.ARRIVED -> {
+                    StatusChip("YOU HAVE ARRIVED")
+                    PillButton("DONE", NavCyan, Color.Black, "nav_done") { onStopNavigation() }
+                }
+                NavStatus.IDLE -> Unit
+            }
+        }
+
+        // 4) Search overlay
+        if (showSearch) {
+            NavSearchPanel(
+                near = gpsLatLng,
+                repo = searchRepo,
+                history = history,
+                onPick = { place ->
+                    showSearch = false
+                    onPreviewRoute(place)
+                },
+                onClose = { showSearch = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(text: String, color: Color = NavCyan) {
+    Text(
+        text, color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+        modifier = Modifier.background(NavPanel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp)
+    )
+}
+
+@Composable
+private fun PillButton(label: String, bg: Color, fg: Color, tag: String, onClick: () -> Unit) {
+    Text(
+        label, color = fg, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
+        modifier = Modifier
+            .background(bg, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 11.dp)
+            .testTag(tag)
+    )
+}

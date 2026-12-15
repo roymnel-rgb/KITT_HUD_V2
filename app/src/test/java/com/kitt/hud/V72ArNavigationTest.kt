@@ -47,7 +47,6 @@ import com.kitt.hud.ui.components.KittUniversalMenuOverlay
 import com.kitt.hud.ui.components.RoadTextSegment
 import com.kitt.hud.ui.components.parseHighwayShieldSegments
 import com.kitt.hud.ui.components.shouldRender3dTurnArrow
-import com.kitt.hud.ui.screens.ArNavigationScreen
 import com.kitt.hud.ui.theme.KittHudTheme
 import com.kitt.hud.viewmodel.CockpitViewModel
 import org.junit.Assert.assertEquals
@@ -273,18 +272,18 @@ class V72ArNavigationTest {
     // =========================================================================
 
     @Test
-    fun universalMenu_hasSingleArNavigationEntryAndRemovesLegacyVisionAndNavEntries() {
+    fun universalMenu_hasSingleNavigationEntryAndRemovesLegacyVisionAndNavEntries() {
         val destinations = CockpitDestination.entries
-        assertTrue(destinations.any { it == CockpitDestination.AR_NAVIGATION && it.label == "AR NAVIGATION" })
+        assertTrue(destinations.any { it == CockpitDestination.NAVIGATION && it.label == "NAVIGATION" })
         assertFalse(destinations.any { it.label.contains("VISION", ignoreCase = true) })
         assertFalse(destinations.any { it.label.equals("K.I.T.T. NAV", ignoreCase = true) })
-        assertEquals(VoiceCommandAction.Navigate(CockpitDestination.AR_NAVIGATION), VoiceCommandParser.parse("Open AR navigation"))
-        assertEquals(VoiceCommandAction.Navigate(CockpitDestination.AR_NAVIGATION), VoiceCommandParser.parse("Open navigation"))
+        assertEquals(VoiceCommandAction.Navigate(CockpitDestination.NAVIGATION), VoiceCommandParser.parse("Open AR navigation"))
+        assertEquals(VoiceCommandAction.Navigate(CockpitDestination.NAVIGATION), VoiceCommandParser.parse("Open navigation"))
 
         composeRule.setContent {
             KittHudTheme {
                 KittUniversalMenuOverlay(
-                    currentDestination = CockpitDestination.AR_NAVIGATION,
+                    currentDestination = CockpitDestination.NAVIGATION,
                     settings = CockpitSettings(),
                     onSelectDestination = {},
                     onToggleGaugeMode = {},
@@ -295,195 +294,8 @@ class V72ArNavigationTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("menu_item_ar_navigation").assertIsDisplayed()
-        composeRule.onNodeWithText("AR NAVIGATION").assertIsDisplayed()
-    }
-
-    @Test
-    fun arNavigationScreen_displaysUnifiedHudObdSpeedPriorityAndSuppressesUnavailableGuidance() {
-        val now = System.currentTimeMillis()
-        // Centralized V7.1 speed selector: OBD-II 64 MPH beats GPS 52 MPH
-        val driveDisplay = CockpitViewModel.computeDriveDisplayState(
-            telemetry = VehicleTelemetry(
-                obdSpeedKmh = 103.0, // ~64 MPH
-                lastSpeedUpdateMs = now,
-                rpm = 2150,
-                lastRpmUpdateMs = now
-            ),
-            gps = GpsState(hasFix = true, speedKmh = 83.7, lastFixEpochMs = now),
-            settings = CockpitSettings(speedUnit = SpeedUnit.MPH),
-            measuredAverageMpg = 22.0,
-            nowMs = now
-        )
-        assertEquals(SpeedSource.OBD_II, driveDisplay.speedSource)
-        assertEquals(64, driveDisplay.speedDisplayValue)
-
-        // Active route WITH following maneuver and WITHOUT route lane recommendations; lane detection unavailable
-        val navState = NavState(
-            isActive = true,
-            destinationName = "Atlanta Airport",
-            maneuver = ManeuverType.EXIT_RIGHT,
-            followingManeuver = ManeuverType.TURN_LEFT,
-            followingInstruction = "Turn left onto Airport Blvd",
-            currentStreet = "I-20 East Exit 51B",
-            nextInstruction = "Exit right toward I-285 S",
-            etaText = "6:18 PM",
-            remainingTimeText = "34 min",
-            remainingDistanceText = "28.4 MI",
-            nextTurnDistanceText = "0.5 MI",
-            provider = NavProvider.GOOGLE_MAPS,
-            sourceLabel = "GOOGLE MAPS",
-            routeLaneRecommendations = emptyList()
-        )
-
-        composeRule.setContent {
-            KittHudTheme {
-                ArNavigationScreen(
-                    settings = CockpitSettings(cameraZoom = 2.1f, speedUnit = SpeedUnit.MPH),
-                    driveDisplay = driveDisplay,
-                    laneState = LaneVisionState(
-                        overallConfidence = 0.10f,
-                        statusNote = "LANE DETECTION UNAVAILABLE"
-                    ),
-                    navState = navState,
-                    navDiagnostics = NavigationDiagnostics(
-                        notificationAccessGranted = true,
-                        listenerServiceConnected = true,
-                        routeActive = true
-                    ),
-                    obdDiagnostics = ObdDiagnostics(connectionState = ObdConnectionState.CONNECTED),
-                    gpsState = GpsState(hasFix = true, accuracyMeters = 4f),
-                    compassState = CompassState(headingDeg = 90f, cardinal = "E"),
-                    voiceState = VoiceState(),
-                    watchState = SystemWatchState(),
-                    activeJourney = ActiveJourneyState(),
-                    recordedVideos = emptyList(),
-                    laneEngine = LaneDetectionEngine(),
-                    isVehicleMoving = false,
-                    isPortraitEntryMode = false,
-                    onSetPortraitEntryMode = {},
-                    onLaneStateUpdated = {},
-                    onCameraHealthChanged = {},
-                    onUpdateCropAndZoom = { _, _, _, _, _ -> },
-                    onSelectNavProvider = {},
-                    onSetDestination = { _, _, _, _ -> },
-                    onLaunchNavigation = { _, _ -> },
-                    onClearRoute = {},
-                    onRefreshNotificationAccess = {},
-                    onToggleSpeedUnit = {},
-                    onVoiceCommandTap = {},
-                    onOpenObdLink = {},
-                    onCreateVideoFile = { File("tmp.mp4") },
-                    onVideoRecordingChanged = { _, _ -> },
-                    onOpenMenu = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        // Top header elements
-        composeRule.onNodeWithTag("ar_nav_top_header").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_voice_modulator").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_title").assertTextContains("AR NAVIGATION")
-        composeRule.onNodeWithTag("ar_nav_gps_status").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_obd_status").assertIsDisplayed()
-
-        // Upper-left maneuver & following maneuver
-        composeRule.onNodeWithTag("vision_nav_panel").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_next_turn_distance").assertTextContains("0.5 MI")
-        composeRule.onNodeWithTag("ar_nav_following_maneuver").assertIsDisplayed()
-
-        // Upper-right perspective lane card: unreliable lanes show unavailable label & empty route lanes stay hidden
-        composeRule.onNodeWithTag("ar_nav_perspective_lane_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_lane_unavailable_label").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_route_lane_guidance").assertDoesNotExist()
-
-        // Bottom instrument strip: centralized OBD-II speed priority, time, distance, ETA, compass
-        composeRule.onNodeWithTag("ar_nav_bottom_strip").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_speed_value").assertTextContains("64")
-        composeRule.onNodeWithTag("speed_source_indicator").assertTextContains("OBD-II")
-        composeRule.onNodeWithTag("ar_nav_unit_toggle").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_remaining_time", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_remaining_distance", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_eta", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_compass").assertTextContains("E")
-    }
-
-    @Test
-    fun arNavigationScreen_showsRouteLaneGuidanceOnlyWhenGenuinelyProvided() {
-        val navWithLanes = NavState(
-            isActive = true,
-            destinationName = "I-20 East",
-            maneuver = ManeuverType.EXIT_RIGHT,
-            currentStreet = "I-20 East",
-            nextTurnDistanceText = "800 FT",
-            routeLaneRecommendations = listOf(
-                RouteLaneItem(listOf(ManeuverType.STRAIGHT), isRecommended = false, label = "↑"),
-                RouteLaneItem(listOf(ManeuverType.EXIT_RIGHT), isRecommended = true, label = "↗")
-            )
-        )
-
-        val validLeft = LaneBoundary(
-            points = listOf(0.42f to 0.55f, 0.28f to 0.90f),
-            isYellow = true,
-            isDashed = false,
-            confidence = 0.80f
-        )
-        val validRight = LaneBoundary(
-            points = listOf(0.58f to 0.55f, 0.72f to 0.90f),
-            isYellow = false,
-            isDashed = true,
-            confidence = 0.78f
-        )
-
-        composeRule.setContent {
-            KittHudTheme {
-                ArNavigationScreen(
-                    settings = CockpitSettings(),
-                    driveDisplay = DriveDisplayState(speedDisplayValue = 55, speedSource = SpeedSource.GPS),
-                    laneState = LaneVisionState(
-                        leftLane = validLeft,
-                        rightLane = validRight,
-                        overallConfidence = 0.78f,
-                        detectedLaneCount = 2,
-                        egoLaneIndex = 0,
-                        lastValidFrameMs = android.os.SystemClock.elapsedRealtime()
-                    ),
-                    navState = navWithLanes,
-                    navDiagnostics = NavigationDiagnostics(),
-                    obdDiagnostics = ObdDiagnostics(),
-                    gpsState = GpsState(hasFix = true),
-                    compassState = CompassState(headingDeg = 0f, cardinal = "N"),
-                    voiceState = VoiceState(),
-                    watchState = SystemWatchState(),
-                    activeJourney = ActiveJourneyState(),
-                    recordedVideos = emptyList(),
-                    laneEngine = LaneDetectionEngine(),
-                    isVehicleMoving = false,
-                    isPortraitEntryMode = false,
-                    onSetPortraitEntryMode = {},
-                    onLaneStateUpdated = {},
-                    onCameraHealthChanged = {},
-                    onUpdateCropAndZoom = { _, _, _, _, _ -> },
-                    onSelectNavProvider = {},
-                    onSetDestination = { _, _, _, _ -> },
-                    onLaunchNavigation = { _, _ -> },
-                    onClearRoute = {},
-                    onRefreshNotificationAccess = {},
-                    onToggleSpeedUnit = {},
-                    onVoiceCommandTap = {},
-                    onOpenObdLink = {},
-                    onCreateVideoFile = { File("tmp.mp4") },
-                    onVideoRecordingChanged = { _, _ -> },
-                    onOpenMenu = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("ar_lane_unavailable_label").assertDoesNotExist()
-        composeRule.onNodeWithTag("ar_route_lane_guidance").assertIsDisplayed()
-        composeRule.onNodeWithTag("speed_source_indicator").assertTextContains("GPS")
+        composeRule.onNodeWithTag("menu_item_navigation").assertIsDisplayed()
+        composeRule.onNodeWithText("NAVIGATION").assertIsDisplayed()
     }
 
     // =========================================================================
@@ -581,114 +393,5 @@ class V72ArNavigationTest {
         assertTrue(shouldRender3dTurnArrow(NavState(isActive = true, maneuver = ManeuverType.EXIT_LEFT)))
         assertFalse(shouldRender3dTurnArrow(NavState(isActive = true, maneuver = ManeuverType.STRAIGHT)))
         assertFalse(shouldRender3dTurnArrow(NavState(isActive = false, maneuver = ManeuverType.TURN_RIGHT)))
-    }
-
-    @Test
-    fun arNavigationScreen_rendersReconciledReferenceHudShieldsLaneShiftAndMountClearGuardian() {
-        var appliedCropRight = 0f
-        var appliedCropBottom = 0f
-        var appliedZoom = 0f
-
-        val navState = NavState(
-            isActive = true,
-            destinationName = "Carrollton, GA",
-            maneuver = ManeuverType.STRAIGHT,
-            followingManeuver = ManeuverType.TURN_RIGHT,
-            followingInstruction = "Turn right",
-            currentStreet = "toward 166 WEST",
-            nextInstruction = "toward 166 WEST",
-            etaText = "10:49 AM",
-            remainingTimeText = "1 hr 37 min",
-            remainingDistanceText = "57 MI",
-            nextTurnDistanceText = "0.8 MI",
-            routeLaneRecommendations = listOf(
-                RouteLaneItem(listOf(ManeuverType.TURN_LEFT), isRecommended = true, label = "↰"),
-                RouteLaneItem(listOf(ManeuverType.STRAIGHT), isRecommended = false, label = "↑"),
-                RouteLaneItem(listOf(ManeuverType.STRAIGHT), isRecommended = false, label = "↑")
-            )
-        )
-        val cappedGuardian = FinancialGuardianState(
-            yearMonth = "2026-12",
-            monthlyDestinationsUsed = 998,
-            monthlyHardLimit = 998,
-            remainingQuota = 0,
-            limitReached = true,
-            sdkEnabledByUser = true,
-            sdkKeyConfigured = true,
-            activeTier = NavigationBillingTier.FREE_FALLBACK_INTENT_AND_LISTENER,
-            statusSummary = "Monthly limit reached (998/998) — Free Navigation Fallback active"
-        )
-
-        composeRule.setContent {
-            KittHudTheme {
-                ArNavigationScreen(
-                    settings = CockpitSettings(cameraZoom = 2.1f, speedUnit = SpeedUnit.MPH),
-                    driveDisplay = DriveDisplayState(speedDisplayValue = 60, speedSource = SpeedSource.OBD_II),
-                    laneState = LaneVisionState(overallConfidence = 0.80f),
-                    navState = navState,
-                    navDiagnostics = NavigationDiagnostics(
-                        notificationAccessGranted = true,
-                        listenerServiceConnected = true,
-                        routeActive = true,
-                        guardianState = cappedGuardian
-                    ),
-                    obdDiagnostics = ObdDiagnostics(connectionState = ObdConnectionState.CONNECTED),
-                    gpsState = GpsState(hasFix = true),
-                    compassState = CompassState(headingDeg = 270f, cardinal = "W"),
-                    voiceState = VoiceState(),
-                    watchState = SystemWatchState(),
-                    activeJourney = ActiveJourneyState(),
-                    recordedVideos = emptyList(),
-                    laneEngine = LaneDetectionEngine(),
-                    isVehicleMoving = false,
-                    isPortraitEntryMode = false,
-                    onSetPortraitEntryMode = {},
-                    onLaneStateUpdated = {},
-                    onCameraHealthChanged = {},
-                    onUpdateCropAndZoom = { _, r, _, b, z ->
-                        appliedCropRight = r
-                        appliedCropBottom = b
-                        appliedZoom = z
-                    },
-                    onSelectNavProvider = {},
-                    onSetDestination = { _, _, _, _ -> },
-                    onLaunchNavigation = { _, _ -> },
-                    onClearRoute = {},
-                    onRefreshNotificationAccess = {},
-                    onToggleSpeedUnit = {},
-                    onVoiceCommandTap = {},
-                    onOpenObdLink = {},
-                    onCreateVideoFile = { File("tmp.mp4") },
-                    onVideoRecordingChanged = { _, _ -> },
-                    onOpenMenu = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        // Inline dynamic white-oval highway shield & flush "Then" sub-tab
-        composeRule.onNodeWithTag("ar_nav_route_shield_166", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_following_maneuver").assertIsDisplayed()
-
-        // Upper-right LANE GUIDANCE PiP card with "← Move left" recommendation pill
-        composeRule.onNodeWithTag("ar_nav_perspective_lane_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_route_lane_guidance").assertIsDisplayed()
-        composeRule.onNodeWithText("← Move left", useUnmergedTree = true).assertIsDisplayed()
-
-        // Sculpted bottom console telemetry
-        composeRule.onNodeWithText("1 hr 37 min", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("57 MI", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("10:49 AM", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("ar_nav_compass").assertTextContains("W")
-
-        // Open stationary calibration drawer -> verify Financial Guardian status + Mount Clear preset
-        composeRule.onNodeWithTag("vision_calibration_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("ar_nav_financial_guardian_status").assertExists()
-        composeRule.onNodeWithTag("ar_cal_preset_mount_clear").performClick()
-        composeRule.waitForIdle()
-        assertEquals(0.16f, appliedCropRight, 0.001f)
-        assertEquals(0.12f, appliedCropBottom, 0.001f)
-        assertEquals(2.1f, appliedZoom, 0.001f)
     }
 }
