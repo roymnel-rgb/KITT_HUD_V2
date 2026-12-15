@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">KITT HUD 6</string>
+    <string name="nav_drive">DRIVE</string>
+    <string name="nav_vision">VISION AR</string>
+    <string name="nav_link">OBD LINK</string>
+    <string name="nav_nav">KITT NAV</string>
+    <string name="nav_economy">ECONOMY</string>
+    <string name="nav_memory">MEMORY</string>
+    <string name="nav_watch">WATCH</string>
+    <string name="nav_settings">SETTINGS</string>
+    <string name="cd_open_menu">Open KITT universal navigation menu</string>
+    <string name="cd_voice_command">Activate hands-free voice recognition</string>
+    <string name="cd_toggle_gauge_mode">Switch between digital and analogue gauges</string>
+    <string name="cd_toggle_mute">Toggle KITT voice audio</string>
+    <string name="cd_record_toggle">Start or stop journey recording</string>
+    <string name="cd_share_video">Share recorded video clip</string>
+    <string name="cd_delete_video">Delete recorded video clip</string>
+    <string name="experimental_vision_disclaimer">EXPERIMENTAL VISUAL ASSISTANCE — NOT AUTONOMOUS DRIVING OR A CERTIFIED SAFETY SYSTEM</string>
+</resources>

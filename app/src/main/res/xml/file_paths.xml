@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-files-path name="kitt_videos" path="Movies/KITT_MEMORY/" />
+    <files-path name="kitt_internal_videos" path="kitt_memory/" />
+    <files-path name="kitt_journey_exports" path="journey_exports/" />
+    <cache-path name="kitt_cache_exports" path="exports/" />
+</paths>

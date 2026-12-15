@@ -1,0 +1,6 @@
+{
+  "name": "KITT HUD 6",
+  "description": "K.I.T.T.-inspired intelligent automotive cockpit for Android featuring native Canvas seven-segment gauges, 48-LED semicircular tachometer, Bluetooth Classic OBD-II Link 2.0, on-device Neural Road Vision, Fuel Economics, Journey Memory, Voice Control, and Vehicle Watch.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
