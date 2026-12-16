@@ -231,17 +231,21 @@ fun MemoryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
-                        onClick = onToggleJourneyRecording,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.ledRed),
-                        modifier = Modifier.testTag("memory_toggle_journey_button")
+                    Row(
+                        modifier = Modifier
+                            .background(colors.ledRed, RoundedCornerShape(6.dp))
+                            .clickable(onClick = onToggleJourneyRecording)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .testTag("memory_toggle_journey_button"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Stop, null, modifier = Modifier.size(16.dp))
-                        Text("STOP TRIP", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Icon(Icons.Filled.Stop, null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+                        Text("STOP TRIP", style = MaterialTheme.typography.labelSmall,
+                            color = colors.textPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     val autoBadge = if (activeJourney.autoDetected) " [AUTO]" else ""
                     Text(
-                        text = "RECORDING$autoBadge • ${formatDuration(activeJourney.elapsedSec)} (MOV ${formatDuration(activeJourney.movingTimeSec)})",
+                        text = "REC$autoBadge • ${formatDuration(activeJourney.elapsedSec)} • MOV ${formatDuration(activeJourney.movingTimeSec)}",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.textPrimary
                     )
