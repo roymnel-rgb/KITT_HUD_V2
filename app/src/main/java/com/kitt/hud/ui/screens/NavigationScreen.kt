@@ -150,6 +150,15 @@ fun NavigationScreen(
     var showDiagnostics by remember { mutableStateOf(false) }
 
     var showSearch by remember { mutableStateOf(false) }
+    // Typing an address is easier upright: flip to portrait while the search panel is open, then back to landscape.
+    DisposableEffect(showSearch) {
+        val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()
+        if (showSearch) activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose {
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
 
     // ---- AR engine selection: ARCore Geospatial when usable, else sensor projection ----
     val preferArCore = settings.arEngine != "SENSOR"
