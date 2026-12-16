@@ -43,7 +43,6 @@ class KittCockpitApplication : Application() {
         private set
     lateinit var fuelEconomyRepository: FuelEconomyRepository
         private set
-        private set
     lateinit var placeSearch: PlaceSearchRepository
         private set
     lateinit var placeHistory: PlaceHistory
