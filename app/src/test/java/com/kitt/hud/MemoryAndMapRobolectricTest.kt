@@ -144,7 +144,7 @@ class MemoryAndMapRobolectricTest {
         assertTrue(autoTripToggled)
 
         // Delete button must open confirmation dialog first (not delete immediately)
-        composeRule.onNodeWithTag("delete_journey_101").performClick()
+        composeRule.onNodeWithTag("delete_journey_101").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("delete_journey_confirmation_dialog").assertExists()
         composeRule.onNodeWithTag("delete_journey_confirmation_dialog").assertIsDisplayed()
@@ -153,7 +153,7 @@ class MemoryAndMapRobolectricTest {
         assertEquals(null, deletedId)
 
         // Confirm delete executes callback
-        composeRule.onNodeWithTag("delete_journey_101").performClick()
+        composeRule.onNodeWithTag("delete_journey_101").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("confirm_delete_journey_button").performClick()
         assertEquals(101L, deletedId)
