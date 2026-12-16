@@ -56,7 +56,9 @@ data class ArCoreFrameResult(
     val frames: Long = 0,
     /** How many chevron positions the app asked for, how many ARCore anchors are tracking, how many are on screen. */
     val targetCount: Int = 0,
-    val anchorsTracking: Int = 0
+    val anchorsTracking: Int = 0,
+    /** When anchored arrows are off-screen: where the route is relative to where the camera points. */
+    val offscreenHint: String? = null
 )
 
 object ArCoreSupport {
@@ -277,6 +279,7 @@ private class GeospatialRenderer(
 
         if (pose != null) maybeCheckVps(s, pose.latitude, pose.longitude)
 
+        var hint: String? = null
         fun result(status: String, chevrons: List<ArChevronScreen> = emptyList(), good: Boolean = false) =
             ArCoreFrameResult(
                 chevrons = chevrons,
@@ -293,7 +296,8 @@ private class GeospatialRenderer(
                 error = if (earthState.startsWith("ERROR")) earthState else null,
                 frames = frameCount,
                 targetCount = targets.size,
-                anchorsTracking = anchors.count { it.first.trackingState == TrackingState.TRACKING }
+                anchorsTracking = anchors.count { it.first.trackingState == TrackingState.TRACKING },
+                offscreenHint = hint
             )
 
         if (camState != TrackingState.TRACKING) {
@@ -337,6 +341,7 @@ private class GeospatialRenderer(
             }
             if (ok) chevrons.add(ArChevronScreen(pts, target.distanceAheadM))
         }
+        if (chevrons.isEmpty()) hint = offscreenHint(anchors)
         val locked = pose.headingAccuracy < 25.0 && pose.horizontalAccuracy < 10.0
         emit(
             result(
@@ -345,6 +350,28 @@ private class GeospatialRenderer(
                 good = pose.horizontalAccuracy < 15.0
             )
         )
+    }
+
+    /** Describes where the route lies relative to the camera, using an anchor about 30 m ahead. */
+    private fun offscreenHint(list: List<Pair<Anchor, ArRoutePlanner.ChevronPose>>): String? {
+        val tracked = list.filter { it.first.trackingState == TrackingState.TRACKING }
+        val pick = tracked.minByOrNull { Math.abs(it.second.distanceAheadM - 30.0) } ?: return null
+        val t = pick.first.pose.translation
+        val v = floatArrayOf(t[0], t[1], t[2], 1f)
+        val cam = FloatArray(4)
+        Matrix.multiplyMV(cam, 0, view, 0, v, 0)
+        // Camera looks down -Z, +X is right, +Y is up.
+        val forward = -cam[2]
+        val h = Math.toDegrees(Math.atan2(cam[0].toDouble(), forward.toDouble()))
+        val vert = Math.toDegrees(Math.atan2(cam[1].toDouble(), Math.abs(forward).toDouble().coerceAtLeast(0.01)))
+        return when {
+            forward <= 0f || Math.abs(h) > 100 -> "ROUTE IS BEHIND YOU - POINT THE PHONE ALONG THE ROUTE"
+            h > 30 -> "ROUTE IS %.0f° TO THE RIGHT".format(h)
+            h < -30 -> "ROUTE IS %.0f° TO THE LEFT".format(-h)
+            vert < -8 -> "ARROWS ARE %.0f° BELOW THE PICTURE - LESS ZOOM OR CROP".format(-vert)
+            vert > 8 -> "ARROWS ARE %.0f° ABOVE THE PICTURE".format(vert)
+            else -> "ARROWS ARE JUST OFF THE EDGE - ${"%.0f".format(h)}° SIDEWAYS, ${"%.0f".format(vert)}° UP"
+        }
     }
 
     /** Asks Google whether VPS (Street View based localisation) covers here; re-checked every ~60 s. */

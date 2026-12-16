@@ -310,7 +310,7 @@ fun NavigationScreen(
         if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, progressM, 6.0, 75.0, 8.0) else emptyList()
     }
     val arCoreTargets = remember(route, floor(progressM / 4.0), showRoute) {
-        if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, floor(progressM / 4.0) * 4.0, 7.0, 70.0, 8.0) else emptyList()
+        if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, floor(progressM / 4.0) * 4.0, 7.0, 70.0, 12.0) else emptyList()
     }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black).testTag("navigation_screen")) {
@@ -485,7 +485,7 @@ fun NavigationScreen(
                             arResult.targetCount == 0 -> "NO ROUTE LINE AHEAD TO DRAW"
                             arResult.anchorsTracking == 0 -> "ARROWS WAITING FOR LOCATION LOCK" +
                                 (arResult.horizontalAccuracyM?.let { " (±%.0f m)".format(it) } ?: "")
-                            else -> "AIM AT THE ROAD AHEAD, HORIZON IN THE MIDDLE (${arResult.anchorsTracking} ARROWS OUT OF VIEW)"
+                            else -> arResult.offscreenHint ?: "AIM AT THE ROAD AHEAD (${arResult.anchorsTracking} ARROWS OUT OF VIEW)"
                         }
                         StatusChip(why, Color(0xFFFFC857))
                     }
