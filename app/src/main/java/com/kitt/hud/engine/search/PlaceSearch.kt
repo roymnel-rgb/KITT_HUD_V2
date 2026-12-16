@@ -22,6 +22,32 @@ data class Place(
     val latLng: LatLng get() = LatLng(lat, lng)
 }
 
+/** Parses the US Census Bureau one-line address geocoder (free, no key). */
+object CensusParser {
+    private val streetAddress = Regex("""^\s*\d+[A-Za-z]?\s+\S+""")
+    private val stateToken = Regex("""(,\s*|\s)(A[LKZR]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])(\s|,|$|\d)""", RegexOption.IGNORE_CASE)
+
+    /** True for things like "123 Main St" (house number followed by a street name). */
+    fun looksLikeStreetAddress(q: String): Boolean = streetAddress.containsMatchIn(q) && q.trim().length >= 6
+
+    fun mentionsState(q: String): Boolean = stateToken.containsMatchIn(q) || q.contains("georgia", ignoreCase = true)
+
+    fun parse(json: String): List<Place> {
+        val matches = MiniJson.parse(json).asObj()?.get("result").asObj()?.get("addressMatches").asList() ?: return emptyList()
+        return matches.mapNotNull { m ->
+            val o = m.asObj() ?: return@mapNotNull null
+            val full = o["matchedAddress"].str() ?: return@mapNotNull null
+            val c = o["coordinates"].asObj() ?: return@mapNotNull null
+            val lng = c["x"].num() ?: return@mapNotNull null
+            val lat = c["y"].num() ?: return@mapNotNull null
+            val name = full.substringBefore(",").trim().lowercase().split(" ")
+                .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+            val sub = full.substringAfter(",", "").trim()
+            Place(name = name, subtitle = sub, lat = lat, lng = lng, kind = PlaceKind.ADDRESS)
+        }
+    }
+}
+
 /** Parses Photon (OpenStreetMap geocoder) GeoJSON into [Place]s. */
 object PhotonParser {
     fun parse(json: String): List<Place> {
@@ -80,24 +106,52 @@ sealed interface SearchResult {
  */
 class PlaceSearchRepository(
     private val fetch: (String) -> String = ::httpGet,
-    private val baseUrl: String = "https://photon.komoot.io/api/"
+    private val baseUrl: String = "https://photon.komoot.io/api/",
+    private val censusBaseUrl: String = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
 ) {
     fun search(query: String, near: LatLng?, limit: Int = 8): SearchResult {
         val q = query.trim()
         if (q.length < 2) return SearchResult.Found(emptyList())
+
+        // House-number addresses: the US Census geocoder (free, no key) interpolates along TIGER street
+        // ranges, so it finds street numbers that OpenStreetMap has never been given.
+        var censusPlaces = emptyList<Place>()
+        var censusFailed = false
+        if (CensusParser.looksLikeStreetAddress(q)) {
+            try {
+                censusPlaces = censusLookup(q)
+                if (censusPlaces.isEmpty() && !CensusParser.mentionsState(q)) {
+                    censusPlaces = censusLookup("$q, $DEFAULT_STATE")
+                }
+            } catch (e: Exception) {
+                censusFailed = true
+            }
+        }
+
         val url = buildString {
             append(baseUrl).append("?q=").append(URLEncoder.encode(q, "UTF-8"))
             append("&limit=").append(limit).append("&lang=en")
             if (near != null) append("&lat=").append(near.lat).append("&lon=").append(near.lng)
         }
         return try {
-            SearchResult.Found(PhotonParser.parse(fetch(url)))
+            val photon = PhotonParser.parse(fetch(url))
+            SearchResult.Found((censusPlaces + photon).distinctBy { "%.4f|%.4f".format(it.lat, it.lng) + it.name })
         } catch (e: Exception) {
-            SearchResult.Unavailable(e.message ?: "SEARCH OFFLINE")
+            if (censusPlaces.isNotEmpty()) SearchResult.Found(censusPlaces)
+            else SearchResult.Unavailable(e.message ?: "SEARCH OFFLINE")
         }
     }
 
+    private fun censusLookup(address: String): List<Place> {
+        val url = censusBaseUrl + "?address=" + URLEncoder.encode(address, "UTF-8") +
+            "&benchmark=Public_AR_Current&format=json"
+        return CensusParser.parse(fetch(url))
+    }
+
     companion object {
+        /** Offline maps are for Georgia, so a street address without a state is tried there second. */
+        private const val DEFAULT_STATE = "GA"
+
         fun httpGet(url: String): String {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 5000

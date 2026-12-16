@@ -80,4 +80,51 @@ class PlaceSearchTest {
         h.toggleSaved(p)
         assertFalse(h.isSaved(p))
     }
+
+    private val censusJson = """{"result":{"addressMatches":[{"matchedAddress":"123 PEACHTREE ST NE, ATLANTA, GA, 30303","coordinates":{"x":-84.3880,"y":33.7550}}]}}"""
+
+    @Test fun censusParserReadsAddressMatch() {
+        val p = CensusParser.parse(censusJson).single()
+        assertEquals("123 Peachtree St Ne", p.name)
+        assertEquals("ATLANTA, GA, 30303", p.subtitle)
+        assertEquals(33.7550, p.lat, 1e-6)
+        assertEquals(-84.3880, p.lng, 1e-6)
+        assertEquals(PlaceKind.ADDRESS, p.kind)
+    }
+
+    @Test fun censusParserHandlesNoMatch() {
+        assertTrue(CensusParser.parse("""{"result":{"addressMatches":[]}}""").isEmpty())
+    }
+
+    @Test fun detectsStreetAddressesAndStates() {
+        assertTrue(CensusParser.looksLikeStreetAddress("123 Main St"))
+        assertTrue(!CensusParser.looksLikeStreetAddress("Starbucks"))
+        assertTrue(CensusParser.mentionsState("123 Main St, Atlanta, GA"))
+        assertTrue(CensusParser.mentionsState("123 Main St Georgia"))
+        assertTrue(!CensusParser.mentionsState("123 Main St"))
+    }
+
+    @Test fun houseNumberSearchUsesCensusAndRetriesWithState() {
+        val urls = ArrayList<String>()
+        val repo = PlaceSearchRepository(fetch = { url ->
+            urls.add(url)
+            when {
+                url.contains("census.gov") && url.contains("%2C+GA") -> censusJson
+                url.contains("census.gov") -> """{"result":{"addressMatches":[]}}"""
+                else -> """{"features":[]}"""
+            }
+        })
+        val res = repo.search("123 Peachtree St", null) as SearchResult.Found
+        assertEquals("123 Peachtree St Ne", res.places.first().name)
+        assertTrue(urls.count { it.contains("census.gov") } == 2)
+    }
+
+    @Test fun censusFailureStillReturnsPhotonResults() {
+        val repo = PlaceSearchRepository(fetch = { url ->
+            if (url.contains("census.gov")) throw java.io.IOException("down")
+            """{"features":[{"geometry":{"coordinates":[-84.0,33.0]},"properties":{"name":"Test Cafe","osm_key":"amenity","osm_value":"cafe"}}]}"""
+        })
+        val res = repo.search("123 Main St", null) as SearchResult.Found
+        assertEquals("Test Cafe", res.places.first().name)
+    }
 }
