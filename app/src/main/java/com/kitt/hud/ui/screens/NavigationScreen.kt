@@ -479,13 +479,25 @@ fun NavigationScreen(
                 NavStatus.NAVIGATING -> {
                     val kmh = settings.speedUnit == SpeedUnit.KMH
                     val limit = session.speedLimitKmh?.let { if (kmh) it else (it * 0.621371).roundToInt() }
-                    ArHudStrip(
-                        navState = navState,
-                        speedText = driveDisplay.speedDisplayValue?.toString() ?: "--",
-                        speedUnit = settings.speedUnit.label,
-                        speedLimit = limit
-                    )
-                    PillButton("END", Color(0xFFB3261E), Color.White, "nav_end") { onStopNavigation() }
+                    if (useArCore && arDecision.source == ArSource.GEOSPATIAL && arResult.chevrons.isEmpty()) {
+                        // Say why no arrows are drawn so the driver knows what to change.
+                        val why = when {
+                            arResult.targetCount == 0 -> "NO ROUTE LINE AHEAD TO DRAW"
+                            arResult.anchorsTracking == 0 -> "ARROWS WAITING FOR LOCATION LOCK" +
+                                (arResult.horizontalAccuracyM?.let { " (±%.0f m)".format(it) } ?: "")
+                            else -> "AIM AT THE ROAD AHEAD, HORIZON IN THE MIDDLE (${arResult.anchorsTracking} ARROWS OUT OF VIEW)"
+                        }
+                        StatusChip(why, Color(0xFFFFC857))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ArHudStrip(
+                            navState = navState,
+                            speedText = driveDisplay.speedDisplayValue?.toString() ?: "--",
+                            speedUnit = settings.speedUnit.label,
+                            speedLimit = limit
+                        )
+                        PillButton("END", Color(0xFFB3261E), Color.White, "nav_end") { onStopNavigation() }
+                    }
                 }
                 NavStatus.ARRIVED -> {
                     StatusChip("YOU HAVE ARRIVED")
@@ -599,6 +611,9 @@ fun NavigationScreen(
                     fallbackReason = arDecision.reason,
                     error = arResult.error ?: installNote,
                     frames = arResult.frames,
+                    targetCount = arResult.targetCount,
+                    anchorsTracking = arResult.anchorsTracking,
+                    chevronsVisible = arResult.chevrons.size,
                     packageName = context.packageName,
                     registeredSha1 = SigningCheck.REGISTERED_SHA1,
                     installedSha1 = installed,

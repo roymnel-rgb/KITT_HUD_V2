@@ -53,7 +53,10 @@ data class ArCoreFrameResult(
     /** VPS coverage at the current location (AVAILABLE, UNAVAILABLE, ERROR_NOT_AUTHORIZED, ...). */
     val vps: String = "UNKNOWN",
     val error: String? = null,
-    val frames: Long = 0
+    val frames: Long = 0,
+    /** How many chevron positions the app asked for, how many ARCore anchors are tracking, how many are on screen. */
+    val targetCount: Int = 0,
+    val anchorsTracking: Int = 0
 )
 
 object ArCoreSupport {
@@ -288,7 +291,9 @@ private class GeospatialRenderer(
                 earthTracking = earthTracking,
                 vps = vps,
                 error = if (earthState.startsWith("ERROR")) earthState else null,
-                frames = frameCount
+                frames = frameCount,
+                targetCount = targets.size,
+                anchorsTracking = anchors.count { it.first.trackingState == TrackingState.TRACKING }
             )
 
         if (camState != TrackingState.TRACKING) {
