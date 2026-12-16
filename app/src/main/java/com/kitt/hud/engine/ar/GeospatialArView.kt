@@ -108,7 +108,8 @@ fun GeospatialArView(
     targets: List<ArRoutePlanner.ChevronPose>,
     window: ViewWindow,
     onResult: (ArCoreFrameResult) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    recorder: ArVideoRecorderController? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -119,6 +120,7 @@ fun GeospatialArView(
         GeospatialRenderer(context) { r -> main.post { resultSink(r) } }
     }
     renderer.window = window
+    renderer.recorder = recorder
     renderer.setTargets(targets)
 
     val glView = androidx.compose.runtime.remember {
@@ -160,6 +162,8 @@ private class GeospatialRenderer(
 ) : GLSurfaceView.Renderer {
 
     @Volatile var window: ViewWindow = ViewWindow(0.0, 1.0, 0.0, 1.0)
+    @Volatile var recorder: ArVideoRecorderController? = null
+    private var encoder: ArEncoder? = null
     @Volatile private var targets: List<ArRoutePlanner.ChevronPose> = emptyList()
     @Volatile private var targetsVersion = 0
     private var appliedVersion = -1
@@ -205,12 +209,56 @@ private class GeospatialRenderer(
         }
     }
 
+    private fun finishRecording() {
+        val enc = encoder ?: return
+        encoder = null
+        val rec = recorder
+        val err = enc.finish()
+        if (rec != null) {
+            rec.lastError = err
+            if (err == null) rec.segmentsSaved++
+            rec.isRecording = false
+            rec.stopRequested = false
+        }
+    }
+
+    private fun handleRecording(frame: com.google.ar.core.Frame) {
+        val rec = recorder
+        val enc = encoder
+        if (rec == null) { if (enc != null) finishRecording(); return }
+        if (enc == null) {
+            val req = rec.pending
+            if (req != null && !rec.stopRequested) {
+                rec.pending = null
+                try {
+                    encoder = ArEncoder(req.file, req.withAudio, viewWidth, viewHeight)
+                    rec.isRecording = true
+                } catch (e: Exception) {
+                    rec.lastError = "record start: ${e.javaClass.simpleName} ${e.message ?: ""}".trim()
+                    rec.isRecording = false
+                    runCatching { req.file.delete() }
+                }
+            }
+        } else if (rec.stopRequested) {
+            finishRecording()
+        } else {
+            try {
+                enc.drawFrame(frame.timestamp) { bg.draw(frame, window) }
+            } catch (e: Exception) {
+                finishRecording()
+                rec.lastError = "record: ${e.javaClass.simpleName} ${e.message ?: ""}".trim()
+            }
+        }
+    }
+
     @Synchronized fun pause() {
+        finishRecording()
         resumed = false
         runCatching { session?.pause() }
     }
 
     @Synchronized fun close() {
+        finishRecording()
         resumed = false
         anchors.forEach { runCatching { it.first.detach() } }
         anchors.clear()
@@ -268,6 +316,7 @@ private class GeospatialRenderer(
         s.setCameraTextureName(bg.textureId)
         val frame = try { s.update() } catch (e: Exception) { return }
         bg.draw(frame, window)
+        handleRecording(frame)
 
         frameCount++
         val camera = frame.camera

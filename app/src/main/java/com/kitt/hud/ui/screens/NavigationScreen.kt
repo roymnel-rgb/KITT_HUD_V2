@@ -207,18 +207,51 @@ fun NavigationScreen(
         micDenied = !granted
         dashcamOn = true
     }
-    val useArCore = hasCamera && preferArCore && arCoreUsable && !arCoreBroken && !dashcamOn
+    // ARCore stays on while recording: the AR renderer records its own camera frames (cropped like the screen).
+    val useArCore = hasCamera && preferArCore && arCoreUsable && !arCoreBroken
+    val arRecorder = remember { com.kitt.hud.engine.ar.ArVideoRecorderController() }
 
     LaunchedEffect(useArCore) { if (useArCore) cameraBound = false }
 
+    var arResult by remember { mutableStateOf(ArCoreFrameResult()) }
+    val arReady = useArCore && arResult.sessionState == "RUNNING" && arResult.frames > 0
+
     // Record loop: one MP4 per segment so a crash or full storage never loses a whole drive.
-    LaunchedEffect(dashcamOn, cameraBound) {
-        if (!dashcamOn || !cameraBound) return@LaunchedEffect
+    LaunchedEffect(dashcamOn, cameraBound, useArCore, arReady) {
+        if (!dashcamOn) return@LaunchedEffect
+        if (useArCore && !arReady) return@LaunchedEffect
+        if (!useArCore && !cameraBound) return@LaunchedEffect
         val withAudio = settings.dashcamAudioEnabled && !micDenied &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         var firstSegment = true
+        var arFile: java.io.File? = null
         try {
-            while (isActive) {
+            while (isActive && useArCore) {
+                val file = onCreateVideoFile()
+                arFile = file
+                arRecorder.start(file, withAudio)
+                var waited = 0
+                while (!arRecorder.isRecording && arRecorder.lastError == null && waited < 4000) { delay(100); waited += 100 }
+                if (!arRecorder.isRecording) {
+                    dashcamNote = "DASHCAM COULD NOT START: ${arRecorder.lastError ?: "AR NOT READY"}"
+                    arRecorder.stop()
+                    arFile = null
+                    dashcamOn = false
+                    break
+                }
+                if (firstSegment) onVideoRecordingChanged(true, file.absolutePath)
+                firstSegment = false
+                dashcamNote = if (withAudio) "" else "RECORDING WITHOUT AUDIO"
+                delay(settings.dashcamSegmentMinutes.coerceIn(1, 30) * 60_000L)
+                arRecorder.stop()
+                var w = 0
+                while (arRecorder.isRecording && w < 6000) { delay(100); w += 100 }
+                onVideoRecordingChanged(false, file.absolutePath)
+                arFile = null
+                arRecorder.lastError?.let { dashcamNote = "CLIP PROBLEM: $it" }
+                delay(300L)
+            }
+            while (isActive && !useArCore) {
                 val file = onCreateVideoFile()
                 val started = dashcam.start(videoCapture, file, withAudio) { code ->
                     onVideoRecordingChanged(false, file.absolutePath)
@@ -242,7 +275,13 @@ fun NavigationScreen(
                 delay(900L)
             }
         } finally {
-            withContext(NonCancellable) { dashcam.stop() }
+            withContext(NonCancellable) {
+                arRecorder.stop()
+                var w = 0
+                while (arRecorder.isRecording && w < 6000) { delay(100); w += 100 }
+                arFile?.let { onVideoRecordingChanged(false, it.absolutePath) }
+                dashcam.stop()
+            }
         }
     }
 
@@ -262,7 +301,6 @@ fun NavigationScreen(
         if (activeJourney.isRecordingJourney) tripJustSaved = false
         wasRecordingTrip = activeJourney.isRecordingJourney
     }
-    var arResult by remember { mutableStateOf(ArCoreFrameResult()) }
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     val arStartMs = remember(useArCore) { System.currentTimeMillis() }
     LaunchedEffect(useArCore) {
@@ -337,7 +375,8 @@ fun NavigationScreen(
                     // Only a dead session disables ARCore; authorization/tracking problems fall back live.
                     if (it.sessionState == "FAILED") arCoreBroken = true
                 },
-                modifier = Modifier.fillMaxSize().clipToBounds()
+                modifier = Modifier.fillMaxSize().clipToBounds(),
+                recorder = arRecorder
             )
             if (arDecision.source == ArSource.GEOSPATIAL) {
                 ArChevronCanvas(arResult.chevrons)
@@ -411,7 +450,7 @@ fun NavigationScreen(
 
             val arLabel = when {
                 !hasCamera -> "NO CAMERA"
-                dashcamOn -> "SENSOR AR (DASHCAM ACTIVE)"
+                dashcamOn && !useArCore -> "SENSOR AR (DASHCAM ACTIVE)"
                 useArCore && arDecision.source == ArSource.GEOSPATIAL -> arResult.status
                 useArCore -> "SENSOR AR · ${arDecision.reason}"
                 preferArCore && (arAvailability == "SUPPORTED_NOT_INSTALLED" || arAvailability == "SUPPORTED_APK_TOO_OLD") ->
@@ -601,7 +640,7 @@ fun NavigationScreen(
                 d = ArDiagnostics(
                     modeInUse = when {
                         !hasCamera -> "NONE (NO CAMERA)"
-                        dashcamOn -> "SENSOR (DASHCAM ACTIVE)"
+                        dashcamOn && !useArCore -> "SENSOR (DASHCAM ACTIVE)"
                         useArCore && arDecision.source == ArSource.GEOSPATIAL -> "GEOSPATIAL"
                         else -> "SENSOR (GPS + COMPASS + PITCH)"
                     },
