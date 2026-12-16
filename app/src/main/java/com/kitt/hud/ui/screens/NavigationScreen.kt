@@ -476,7 +476,22 @@ fun NavigationScreen(
                         PillButton("START", NavCyan, Color.Black, "nav_start") { onStartNavigation() }
                     }
                 }
-                NavStatus.NAVIGATING -> {
+                NavStatus.NAVIGATING -> Unit
+                NavStatus.ARRIVED -> {
+                    StatusChip("YOU HAVE ARRIVED")
+                    PillButton("DONE", NavCyan, Color.Black, "nav_done") { onStopNavigation() }
+                }
+                NavStatus.IDLE -> Unit
+            }
+        }
+
+        // 3a) Route readout while navigating sits at the TOP (over the sky) so the road at the bottom stays clear for AR arrows.
+        if (session.status == NavStatus.NAVIGATING) {
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 84.dp, start = 12.dp, end = 96.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                     val kmh = settings.speedUnit == SpeedUnit.KMH
                     val limit = session.speedLimitKmh?.let { if (kmh) it else (it * 0.621371).roundToInt() }
                     if (useArCore && arDecision.source == ArSource.GEOSPATIAL && arResult.chevrons.isEmpty()) {
@@ -498,13 +513,7 @@ fun NavigationScreen(
                         )
                         PillButton("END", Color(0xFFB3261E), Color.White, "nav_end") { onStopNavigation() }
                     }
-                }
-                NavStatus.ARRIVED -> {
-                    StatusChip("YOU HAVE ARRIVED")
-                    PillButton("DONE", NavCyan, Color.Black, "nav_done") { onStopNavigation() }
-                }
-                NavStatus.IDLE -> Unit
-            }
+                            }
         }
 
         // 3b) Trip + dashcam controls (right edge) and live trip readout
