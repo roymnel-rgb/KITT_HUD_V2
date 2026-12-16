@@ -157,13 +157,9 @@ fun ArHudStrip(
     speedLimit: Int?,
     modifier: Modifier = Modifier
 ) {
-    val glow = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 0f), 10f))
+    val glow = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.95f), Offset(0f, 0f), 18f))
     Column(
         modifier = modifier
-            .background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000), Color(0xB3000000))),
-                RoundedCornerShape(22.dp)
-            )
             .padding(horizontal = 22.dp, vertical = 10.dp)
             .testTag("ar_hud_strip"),
         horizontalAlignment = Alignment.CenterHorizontally
