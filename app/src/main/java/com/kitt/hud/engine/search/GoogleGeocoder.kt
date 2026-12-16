@@ -18,14 +18,16 @@ import java.util.Calendar
  */
 class GoogleUsageGuard(
     private val store: KeyValueStore,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    prefix: String = "g"
 ) {
     companion object {
         const val HARD_CAP = 990
-        private const val KEY_MONTH = "g_month"
-        private const val KEY_COUNT = "g_count"
-        private const val KEY_CAP = "g_cap"
     }
+
+    private val KEY_MONTH = "${prefix}_month"
+    private val KEY_COUNT = "${prefix}_count"
+    private val KEY_CAP = "${prefix}_cap"
 
     var cap: Int
         get() = (store.get(KEY_CAP)?.toIntOrNull() ?: HARD_CAP).coerceIn(1, HARD_CAP)
