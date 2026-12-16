@@ -45,6 +45,7 @@ data class ArDiagnostics(
     val targetCount: Int = 0,
     val anchorsTracking: Int = 0,
     val chevronsVisible: Int = 0,
+    val headingCorrectionDeg: Double = 0.0,
     val packageName: String,
     val registeredSha1: String,
     val installedSha1: String?,
@@ -104,6 +105,7 @@ fun ArDiagnosticsPanel(
             Row2("Frames", d.frames.toString())
             Row2("Arrows planned (route ahead)", d.targetCount.toString(), if (d.targetCount > 0) DiagOk else DiagBad)
             Row2("Arrows anchored", d.anchorsTracking.toString(), if (d.anchorsTracking > 0) DiagOk else DiagWarn)
+            Row2("Heading correction (GPS vs AR)", "%+.0f°".format(d.headingCorrectionDeg), if (kotlin.math.abs(d.headingCorrectionDeg) < 3) DiagOk else DiagWarn)
             Row2("Arrows on screen", d.chevronsVisible.toString(), if (d.chevronsVisible > 0) DiagOk else DiagWarn)
             Row2("Last error", d.error ?: "none", if (d.error == null) DiagOk else DiagBad)
             Section("SENSOR FALLBACK (GPS + COMPASS + PITCH)")

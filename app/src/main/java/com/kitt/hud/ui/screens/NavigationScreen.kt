@@ -376,7 +376,10 @@ fun NavigationScreen(
                     if (it.sessionState == "FAILED") arCoreBroken = true
                 },
                 modifier = Modifier.fillMaxSize().clipToBounds(),
-                recorder = arRecorder
+                recorder = arRecorder,
+                carPos = session.progress?.snapped ?: gpsLatLng,
+                gpsBearingDeg = gpsState.bearingDeg?.toDouble(),
+                gpsSpeedMps = gpsState.speedKmh?.let { it / 3.6 }
             )
             if (arDecision.source == ArSource.GEOSPATIAL) {
                 ArChevronCanvas(arResult.chevrons)
@@ -662,6 +665,7 @@ fun NavigationScreen(
                     targetCount = arResult.targetCount,
                     anchorsTracking = arResult.anchorsTracking,
                     chevronsVisible = arResult.chevrons.size,
+                    headingCorrectionDeg = arResult.headingCorrectionDeg,
                     packageName = context.packageName,
                     registeredSha1 = SigningCheck.REGISTERED_SHA1,
                     installedSha1 = installed,

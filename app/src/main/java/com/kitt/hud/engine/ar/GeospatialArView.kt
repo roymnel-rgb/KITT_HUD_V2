@@ -29,6 +29,7 @@ import com.kitt.hud.engine.route.ArChevronScreen
 import com.kitt.hud.engine.route.ArRoutePlanner
 import com.kitt.hud.engine.route.ViewWindow
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
@@ -58,7 +59,9 @@ data class ArCoreFrameResult(
     val targetCount: Int = 0,
     val anchorsTracking: Int = 0,
     /** When anchored arrows are off-screen: where the route is relative to where the camera points. */
-    val offscreenHint: String? = null
+    val offscreenHint: String? = null,
+    /** Degrees ARCore's heading was found to be off from GPS course while driving straight (applied). */
+    val headingCorrectionDeg: Double = 0.0
 )
 
 object ArCoreSupport {
@@ -109,7 +112,10 @@ fun GeospatialArView(
     window: ViewWindow,
     onResult: (ArCoreFrameResult) -> Unit,
     modifier: Modifier = Modifier,
-    recorder: ArVideoRecorderController? = null
+    recorder: ArVideoRecorderController? = null,
+    carPos: com.kitt.hud.engine.route.LatLng? = null,
+    gpsBearingDeg: Double? = null,
+    gpsSpeedMps: Double? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -121,6 +127,9 @@ fun GeospatialArView(
     }
     renderer.window = window
     renderer.recorder = recorder
+    renderer.carPos = carPos
+    renderer.gpsBearingDeg = gpsBearingDeg
+    renderer.gpsSpeedMps = gpsSpeedMps
     renderer.setTargets(targets)
 
     val glView = androidx.compose.runtime.remember {
@@ -163,6 +172,11 @@ private class GeospatialRenderer(
 
     @Volatile var window: ViewWindow = ViewWindow(0.0, 1.0, 0.0, 1.0)
     @Volatile var recorder: ArVideoRecorderController? = null
+    @Volatile var carPos: com.kitt.hud.engine.route.LatLng? = null
+    @Volatile var gpsBearingDeg: Double? = null
+    @Volatile var gpsSpeedMps: Double? = null
+    private val corrector = ArHeadingCorrector()
+    private var appliedCorrection = 0.0
     private var encoder: ArEncoder? = null
     @Volatile private var targets: List<ArRoutePlanner.ChevronPose> = emptyList()
     @Volatile private var targetsVersion = 0
@@ -346,7 +360,8 @@ private class GeospatialRenderer(
                 frames = frameCount,
                 targetCount = targets.size,
                 anchorsTracking = anchors.count { it.first.trackingState == TrackingState.TRACKING },
-                offscreenHint = hint
+                offscreenHint = hint,
+                headingCorrectionDeg = corrector.appliedDeg
             )
 
         if (camState != TrackingState.TRACKING) {
@@ -358,12 +373,25 @@ private class GeospatialRenderer(
             return
         }
 
+        corrector.add(
+            System.currentTimeMillis(),
+            com.kitt.hud.engine.route.LatLng(pose.latitude, pose.longitude),
+            gpsBearingDeg, gpsSpeedMps
+        )
+        val corr = corrector.appliedDeg
+        if (abs(corr - appliedCorrection) > 3.0) appliedVersion = -1
+
         if (appliedVersion != targetsVersion) {
             anchors.forEach { runCatching { it.first.detach() } }
             anchors.clear()
             // Chevrons sit on the road surface, roughly camera height below the phone.
             val groundAlt = pose.altitude - CAMERA_HEIGHT_M
-            for (t in targets) {
+            val truth = carPos
+            val placed = if (truth != null) {
+                ArHeadingCorrector.place(targets, truth, com.kitt.hud.engine.route.LatLng(pose.latitude, pose.longitude), corr)
+            } else targets
+            appliedCorrection = corr
+            for (t in placed) {
                 runCatching {
                     anchors.add(earth.createAnchor(t.position.lat, t.position.lng, groundAlt, 0f, 0f, 0f, 1f) to t)
                 }
