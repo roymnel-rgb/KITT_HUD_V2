@@ -28,6 +28,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +50,10 @@ private val ArCyanBright = Color(0xFFB8F0FF)
 private val ArCyanDeep = Color(0xFF0A72B8)
 private val HudBg = Color(0xE6070B10)
 
-/** Draws chevrons whose outline points are fractions (0..1) of the canvas. Far ones fade out. */
+/**
+ * Draws chevrons whose outline points are fractions (0..1) of the canvas, styled like a factory AR head-up
+ * display: translucent glassy cyan with a soft glow and a bright leading edge. Far ones fade out.
+ */
 fun DrawScope.drawArChevrons(chevrons: List<ArChevronScreen>) {
     // Far to near so close chevrons overlap distant ones.
     for (c in chevrons.sortedByDescending { it.distanceM }) {
@@ -59,17 +65,31 @@ fun DrawScope.drawArChevrons(chevrons: List<ArChevronScreen>) {
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
-        val alpha = (1.0 - c.distanceM / 95.0).coerceIn(0.18, 0.95).toFloat()
+        val fade = (1.0 - c.distanceM / 95.0).coerceIn(0.15, 1.0).toFloat()
+        val minX = c.outline.minOf { it.first } * size.width
+        val maxX = c.outline.maxOf { it.first } * size.width
         val minY = c.outline.minOf { it.second } * size.height
         val maxY = c.outline.maxOf { it.second } * size.height
+        // Soft outer glow.
+        drawPath(path, ArCyan.copy(alpha = 0.18f * fade), style = Stroke(width = 14f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawPath(path, ArCyan.copy(alpha = 0.30f * fade), style = Stroke(width = 6f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        // Glassy body: lighter on top, deeper at the base, translucent so the road shows through.
         drawPath(
             path = path,
             brush = Brush.verticalGradient(
-                colors = listOf(ArCyanBright.copy(alpha = alpha), ArCyan.copy(alpha = alpha), ArCyanDeep.copy(alpha = alpha)),
+                colors = listOf(ArCyanBright.copy(alpha = 0.80f * fade), ArCyan.copy(alpha = 0.62f * fade), ArCyanDeep.copy(alpha = 0.50f * fade)),
                 startY = minY, endY = maxY.coerceAtLeast(minY + 1f)
             )
         )
-        drawPath(path = path, color = Color.White.copy(alpha = alpha * 0.55f), style = Stroke(width = 1.6f))
+        // Specular sweep across the chevron.
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.0f), Color.White.copy(alpha = 0.28f * fade), Color.White.copy(alpha = 0.0f)),
+                startX = minX, endX = maxX.coerceAtLeast(minX + 1f)
+            )
+        )
+        drawPath(path, Color.White.copy(alpha = 0.65f * fade), style = Stroke(width = 1.8f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
     }
 }
 
@@ -137,40 +157,47 @@ fun ArHudStrip(
     speedLimit: Int?,
     modifier: Modifier = Modifier
 ) {
+    val glow = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 0f), 10f))
     Column(
         modifier = modifier
-            .background(HudBg, RoundedCornerShape(16.dp))
-            .border(BorderStroke(1.dp, ArCyan.copy(alpha = 0.55f)), RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000), Color(0xB3000000))),
+                RoundedCornerShape(22.dp)
+            )
+            .padding(horizontal = 22.dp, vertical = 10.dp)
             .testTag("ar_hud_strip"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Route line like a factory HUD: distance to the turn | ETA | distance left, with a thin guide line.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(navState.nextTurnDistanceText, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = glow,
+                modifier = Modifier.testTag("ar_next_turn_distance"))
+            Box(Modifier.width(150.dp).height(2.dp).background(Brush.horizontalGradient(listOf(ArCyan, ArCyan.copy(alpha = 0.1f)))))
+            Text(navState.etaText, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = glow)
+            Box(Modifier.width(60.dp).height(2.dp).background(Brush.horizontalGradient(listOf(ArCyan.copy(alpha = 0.1f), ArCyan))))
+            Text("${navState.remainingTimeText} · ${navState.remainingDistanceText}", color = Color(0xFFD5E4EE), fontSize = 14.sp, style = glow)
+        }
+        Row(
+            modifier = Modifier.padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
             Icon(
                 imageVector = maneuverArrowIcon(navState.maneuver),
                 contentDescription = "Next maneuver",
                 tint = ArCyanBright,
-                modifier = Modifier.size(46.dp)
+                modifier = Modifier.size(52.dp)
             )
-            Column(Modifier.width(150.dp)) {
-                Text(navState.nextTurnDistanceText, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.testTag("ar_next_turn_distance"))
-                Text(
-                    navState.nextInstruction.ifBlank { navState.currentStreet },
-                    color = Color(0xFFB4C3D0), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
-            }
-            Box(Modifier.width(1.dp).height(44.dp).background(Color(0xFF2B3948)))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(navState.etaText, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("${navState.remainingTimeText} · ${navState.remainingDistanceText}", color = Color(0xFF93A1AE), fontSize = 11.sp)
-            }
-            Box(Modifier.width(1.dp).height(44.dp).background(Color(0xFF2B3948)))
+            Text(
+                navState.nextInstruction.ifBlank { navState.currentStreet },
+                color = Color(0xFFE3EEF5), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, style = glow,
+                modifier = Modifier.width(170.dp)
+            )
             if (speedLimit != null) SpeedLimitSign(speedLimit)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(speedText, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.testTag("ar_speed_text"))
-                Text(speedUnit, color = Color(0xFF93A1AE), fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(speedText, color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic,
+                    style = glow, modifier = Modifier.testTag("ar_speed_text"))
+                Text(speedUnit, color = Color(0xFFD5E4EE), fontSize = 13.sp, style = glow, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
             }
         }
         if (navState.routeLaneRecommendations.isNotEmpty()) {
@@ -182,14 +209,14 @@ fun ArHudStrip(
                     Box(
                         modifier = Modifier
                             .size(width = 34.dp, height = 38.dp)
-                            .background(if (lane.isRecommended) ArCyan.copy(alpha = 0.28f) else Color(0xFF111A23), RoundedCornerShape(6.dp))
-                            .border(1.dp, if (lane.isRecommended) ArCyan else Color(0xFF2B3948), RoundedCornerShape(6.dp)),
+                            .background(if (lane.isRecommended) ArCyan.copy(alpha = 0.30f) else Color(0x66111A23), RoundedCornerShape(6.dp))
+                            .border(1.dp, if (lane.isRecommended) ArCyan else Color(0x662B3948), RoundedCornerShape(6.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = maneuverArrowIcon(lane.directions.firstOrNull() ?: com.kitt.hud.data.model.ManeuverType.STRAIGHT),
                             contentDescription = null,
-                            tint = if (lane.isRecommended) Color.White else Color(0xFF5F6F7D),
+                            tint = if (lane.isRecommended) Color.White else Color(0xFF7F8F9D),
                             modifier = Modifier.size(24.dp)
                         )
                     }
