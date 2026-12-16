@@ -126,6 +126,8 @@ dependencies {
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.arcore)
+  // ARCore Geospatial requires the Fused Location Provider library to be linked into the app.
+  implementation("com.google.android.gms:play-services-location:21.3.0")
   // Google Navigation SDK: routing, live-traffic ETA, lane guidance. Billing is capped by GoogleUsageGuard (990/month).
   implementation("com.google.android.libraries.navigation:navigation:7.6.0")
   coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
