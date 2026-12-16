@@ -102,13 +102,35 @@ class GoogleNavigationController(
                 Navigator.RouteStatus.OK -> {
                     val route = buildRoute(nav, destination)
                     tracker = route?.let { RouteTracker(it) }
-                    _session.value = NavSession(NavStatus.PREVIEW, destination, route)
+                    _session.value = NavSession(NavStatus.PREVIEW, destination, route,
+                        message = if (route == null) "WAITING FOR ROUTE LINE FROM GOOGLE" else "")
+                    if (route == null) retryRouteLine(nav, destination)
                 }
                 else -> {
                     if (status in NOT_BILLED) guard.refund()
                     fail(destination, "ROUTE FAILED: $status")
                 }
             }
+        }
+    }
+
+    /** The SDK sometimes has no route polyline right after the request; keep asking for a few seconds. */
+    private fun retryRouteLine(nav: Navigator, destination: Place) {
+        scope.launch {
+            repeat(20) {
+                kotlinx.coroutines.delay(500)
+                val cur = _session.value
+                if (cur.route != null || cur.destination != destination ||
+                    cur.status !in setOf(NavStatus.PREVIEW, NavStatus.NAVIGATING, NavStatus.REROUTING)) return@launch
+                val r = buildRoute(nav, destination)
+                if (r != null) {
+                    tracker = RouteTracker(r)
+                    _session.value = cur.copy(route = r, message = "")
+                    return@launch
+                }
+            }
+            val cur = _session.value
+            if (cur.route == null) _session.value = cur.copy(message = "GOOGLE GAVE NO ROUTE LINE - AR ARROWS UNAVAILABLE")
         }
     }
 
@@ -138,7 +160,7 @@ class GoogleNavigationController(
         val cur = _session.value
         if (cur.status != NavStatus.NAVIGATING && cur.status != NavStatus.REROUTING && cur.status != NavStatus.ARRIVED) return
         var route = cur.route
-        if (snap.routeChanged) {
+        if (snap.routeChanged || route == null) {
             route = buildRoute(nav, cur.destination) ?: route
             tracker = route?.let { RouteTracker(it) }
         }

@@ -444,6 +444,10 @@ fun NavigationScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
 
+            if (route == null && session.message.isNotBlank() &&
+                (session.status == NavStatus.PREVIEW || session.status == NavStatus.NAVIGATING)) {
+                StatusChip(session.message, Color(0xFFFFC857))
+            }
             when (session.status) {
                 NavStatus.CALCULATING, NavStatus.REROUTING ->
                     StatusChip(session.message.ifBlank { "CALCULATING ROUTE" })
