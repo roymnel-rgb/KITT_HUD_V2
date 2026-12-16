@@ -138,6 +138,8 @@ class MemoryAndMapRobolectricTest {
         // 1. Journeys tab: summaries, live banner, auto-trip toggle, delete confirmation dialog
         composeRule.onNodeWithTag("memory_summaries_row").assertIsDisplayed()
         composeRule.onNodeWithTag("memory_active_journey_banner").assertIsDisplayed()
+        composeRule.onNodeWithText("STOP TRIP").assertIsDisplayed()
+        composeRule.onNodeWithText("START TRIP").assertDoesNotExist()
         composeRule.onNodeWithTag("memory_auto_trip_toggle").performClick()
         assertTrue(autoTripToggled)
 

@@ -1,9 +1,6 @@
 package com.kitt.hud.ui.components
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,12 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.kitt.hud.data.local.JourneyPointEntity
 import com.kitt.hud.engine.memory.JourneyAnalyticsAndExport
 import com.kitt.hud.ui.theme.LocalKittColors
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -186,78 +178,6 @@ object JourneyMapMath {
     }
 }
 
-/**
- * Free slippy-tile loader with memory LruCache and persistent disk cache.
- * Primary: CARTO Dark Matter (free OSM vector-derived raster, fits K.I.T.T. black cockpit).
- * Fallback: OpenStreetMap Standard tile server.
- * Zero paid API keys; respects usage limits with strict local caching and proper User-Agent.
- */
-private object SlippyTileCache {
-    private val memoryCache = LruCache<String, Bitmap>(64)
-
-    suspend fun loadTile(context: Context, z: Int, x: Int, y: Int): Bitmap? {
-        val key = "$z/$x/$y"
-        memoryCache.get(key)?.let { return it }
-
-        return withContext(Dispatchers.IO) {
-            val cacheDir = File(context.cacheDir, "map_tiles/$z/$x")
-            val diskFile = File(cacheDir, "$y.png")
-
-            // 1. Check local disk cache first
-            if (diskFile.exists() && diskFile.length() > 100L) {
-                val decoded = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
-                if (decoded != null) {
-                    memoryCache.put(key, decoded)
-                    return@withContext decoded
-                }
-            }
-
-            // 2. Fetch from free tile providers (CARTO Dark Matter primary, OSM fallback)
-            val urls = listOf(
-                "https://basemaps.cartocdn.com/dark_all/$z/$x/$y.png",
-                "https://tile.openstreetmap.org/$z/$x/$y.png"
-            )
-            for (urlStr in urls) {
-                val bytes = downloadTileBytes(urlStr)
-                if (bytes != null && bytes.size > 100) {
-                    val bmp = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
-                    if (bmp != null) {
-                        runCatching {
-                            if (!cacheDir.exists()) cacheDir.mkdirs()
-                            diskFile.writeBytes(bytes)
-                        }
-                        memoryCache.put(key, bmp)
-                        return@withContext bmp
-                    }
-                }
-            }
-            null
-        }
-    }
-
-    private fun downloadTileBytes(urlString: String): ByteArray? {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 4500
-                readTimeout = 4500
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "KittHudV6/1.0 (Android; Automotive Journey Logger)")
-                setRequestProperty("Accept", "image/png")
-            }
-            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                conn.inputStream.use { it.readBytes() }
-            } else {
-                null
-            }
-        } catch (_: Throwable) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
-    }
-}
-
 @Composable
 fun JourneyRouteMapView(
     points: List<JourneyPointEntity>,
@@ -294,11 +214,9 @@ fun JourneyRouteMapView(
     }
     var speedColoringEnabled by remember { mutableStateOf(false) }
     var reloadNonce by remember { mutableIntStateOf(0) }
-    var tilesFailedCount by remember { mutableIntStateOf(0) }
-    var tilesLoadedCount by remember { mutableIntStateOf(0) }
-
-    val loadedTiles = remember { mutableStateMapOf<String, Bitmap>() }
-    val attemptedTiles = remember { mutableStateMapOf<String, Int>() }
+    val config = remember(context, reloadNonce) { CartoConfig.read(context) }
+    var tileError by remember(config) { mutableStateOf<String?>(null) }
+    val loadedTiles = remember(config) { mutableStateMapOf<String, Bitmap>() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -346,22 +264,25 @@ fun JourneyRouteMapView(
         // Fetch missing tiles asynchronously without blocking UI thread
         LaunchedEffect(routePoints.isEmpty(), tileZoom, minTx, maxTx, minTy, maxTy, reloadNonce) {
             if (routePoints.isEmpty()) return@LaunchedEffect
+            tileError = null
+            if (!config.valid) {
+                tileError = "Add a CARTO key in Settings → Map settings"
+                return@LaunchedEffect
+            }
+            // Only retain visible tiles and their immediate neighbours. Never reuse
+            // legacy disk tiles, which may contain the API-key watermark.
+            val visible = mutableMapOf<String, Pair<Int, Int>>()
             for (tx in minTx..maxTx) {
-                val wrappedX = ((tx % numTiles) + numTiles) % numTiles
-                for (ty in minTy..maxTy) {
-                    val key = "$tileZoom/$wrappedX/$ty"
-                    if (loadedTiles.containsKey(key)) continue
-                    if (attemptedTiles[key] == reloadNonce) continue
-                    launch {
-                        val bmp = SlippyTileCache.loadTile(context, tileZoom, wrappedX, ty)
-                        attemptedTiles[key] = reloadNonce
-                        if (bmp != null) {
-                            loadedTiles[key] = bmp
-                            tilesLoadedCount++
-                        } else {
-                            tilesFailedCount++
-                        }
-                    }
+                val x = ((tx % numTiles) + numTiles) % numTiles
+                for (y in minTy..maxTy) visible["$tileZoom/$x/$y"] = x to y
+            }
+            loadedTiles.keys.toList().filterNot { it in visible }.forEach { loadedTiles.remove(it) }
+            for ((key, xy) in visible) {
+                if (loadedTiles.containsKey(key)) continue
+                launch {
+                    val tile = CartoTiles.load(context, config, tileZoom, xy.first, xy.second)
+                    tile.bitmap?.let { loadedTiles[key] = it }
+                    tile.error?.let { tileError = it }
                 }
             }
         }
@@ -543,13 +464,13 @@ fun JourneyRouteMapView(
                 }
             }
 
-            if (tilesFailedCount > 0 && tilesLoadedCount == 0) {
+            tileError?.let { message ->
                 Row(
                     modifier = Modifier
                         .background(colors.background.copy(alpha = 0.88f), RoundedCornerShape(6.dp))
                         .border(1.dp, colors.ledAmber, RoundedCornerShape(6.dp))
                         .clickable {
-                            tilesFailedCount = 0
+                            tileError = null
                             reloadNonce++
                         }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -564,7 +485,7 @@ fun JourneyRouteMapView(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "OFFLINE ROUTE VIEW • TAP TO RELOAD TILES",
+                        text = message,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.ledAmber
                     )
@@ -615,7 +536,7 @@ fun JourneyRouteMapView(
             }
             MapControlButton(
                 onClick = {
-                    tilesFailedCount = 0
+                    tileError = null
                     reloadNonce++
                 },
                 contentDescription = "Reload map tiles",
