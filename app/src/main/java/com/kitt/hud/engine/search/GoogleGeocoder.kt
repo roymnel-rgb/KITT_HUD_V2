@@ -19,10 +19,13 @@ import java.util.Calendar
 class GoogleUsageGuard(
     private val store: KeyValueStore,
     private val now: () -> Long = System::currentTimeMillis,
-    prefix: String = "g"
+    prefix: String = "g",
+    private val hardCap: Int = HARD_CAP
 ) {
     companion object {
         const val HARD_CAP = 990
+        /** Places Text Search (basic fields) is free for the first 5,000 a month; stay under it. */
+        const val PLACES_HARD_CAP = 4900
     }
 
     private val KEY_MONTH = "${prefix}_month"
@@ -30,8 +33,8 @@ class GoogleUsageGuard(
     private val KEY_CAP = "${prefix}_cap"
 
     var cap: Int
-        get() = (store.get(KEY_CAP)?.toIntOrNull() ?: HARD_CAP).coerceIn(1, HARD_CAP)
-        set(v) = store.put(KEY_CAP, v.coerceIn(1, HARD_CAP).toString())
+        get() = (store.get(KEY_CAP)?.toIntOrNull() ?: hardCap).coerceIn(1, hardCap)
+        set(v) = store.put(KEY_CAP, v.coerceIn(1, hardCap).toString())
 
     internal fun monthKey(): String {
         val c = Calendar.getInstance().apply { timeInMillis = now() }
@@ -81,7 +84,10 @@ class GoogleGeocoder(
     private val packageName: String,
     private val certSha1: () -> String?,
     val guard: GoogleUsageGuard = GoogleUsageGuard(store),
-    private val fetch: (url: String, headers: Map<String, String>) -> String = ::httpGetWithHeaders
+    /** Separate counter for Places Text Search (businesses and addresses), capped at [GoogleUsageGuard.PLACES_HARD_CAP]. */
+    val placesGuard: GoogleUsageGuard = GoogleUsageGuard(store, prefix = "gplaces", hardCap = GoogleUsageGuard.PLACES_HARD_CAP),
+    private val fetch: (url: String, headers: Map<String, String>) -> String = ::httpGetWithHeaders,
+    private val post: (url: String, headers: Map<String, String>, body: String) -> String = ::httpPostJson
 ) {
     var apiKey: String
         get() = store.get("g_key").orEmpty()
@@ -93,9 +99,77 @@ class GoogleGeocoder(
 
     val isReady: Boolean get() = enabled && apiKey.isNotBlank()
 
+    /**
+     * Businesses and addresses: Places Text Search first (finds shops, restaurants and street addresses the way
+     * Google Maps does), and the older Geocoding API as a fallback when Places is not enabled for the key or its
+     * own monthly cap is reached.
+     */
     fun lookup(query: String, near: LatLng?): GoogleResult {
         val q = query.trim()
         if (!isReady || q.length < 3) return GoogleResult.NotConfigured
+        val places = placesLookup(q, near)
+        if (places is GoogleResult.Found && places.places.isNotEmpty()) return places
+        return geocodeLookup(q, near, placesNote = (places as? GoogleResult.Error)?.message)
+    }
+
+    private fun androidHeaders() = buildMap {
+        put("X-Android-Package", packageName)
+        certSha1()?.let { put("X-Android-Cert", it.replace(":", "").uppercase()) }
+    }
+
+    private fun placesLookup(q: String, near: LatLng?): GoogleResult {
+        if (!placesGuard.tryConsume()) return GoogleResult.CapReached(placesGuard.used())
+        val body = buildString {
+            append("{\"textQuery\":").append(jsonString(q))
+            append(",\"maxResultCount\":10,\"regionCode\":\"US\"")
+            if (near != null) {
+                append(",\"locationBias\":{\"circle\":{\"center\":{\"latitude\":").append(near.lat)
+                append(",\"longitude\":").append(near.lng).append("},\"radius\":50000.0}}")
+            }
+            append("}")
+        }
+        // Only these basic fields: asking for ratings, hours or phone numbers would move the request to a pricier SKU.
+        val headers = androidHeaders() + mapOf(
+            "X-Goog-Api-Key" to apiKey,
+            "X-Goog-FieldMask" to "places.id,places.displayName,places.formattedAddress,places.location"
+        )
+        return try {
+            parsePlaces(post("https://places.googleapis.com/v1/places:searchText", headers, body))
+        } catch (e: Exception) {
+            GoogleResult.Error(e.message ?: "Google Places unavailable", placesGuard.remaining())
+        }
+    }
+
+    internal fun parsePlaces(json: String): GoogleResult {
+        val root = MiniJson.parse(json).asObj() ?: return GoogleResult.Error("Bad response", placesGuard.remaining())
+        root["error"].asObj()?.let { e ->
+            val msg = e.str("message")?.take(140) ?: e.str("status") ?: "error"
+            return GoogleResult.Error("Google Places: $msg", placesGuard.remaining())
+        }
+        val list = (root["places"].asList() ?: emptyList()).mapNotNull { r ->
+            val o = r.asObj() ?: return@mapNotNull null
+            val name = o["displayName"].asObj()?.str("text") ?: return@mapNotNull null
+            val addr = o.str("formattedAddress").orEmpty()
+            val loc = o["location"].asObj() ?: return@mapNotNull null
+            val lat = loc.num("latitude") ?: return@mapNotNull null
+            val lng = loc.num("longitude") ?: return@mapNotNull null
+            Place(name = name, subtitle = addr, lat = lat, lng = lng, kind = PlaceKind.POI)
+        }
+        return GoogleResult.Found(list, placesGuard.remaining())
+    }
+
+    private fun jsonString(s: String): String = buildString {
+        append('"')
+        for (ch in s) when (ch) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            '\n' -> append("\\n")
+            else -> if (ch < ' ') append("\\u%04x".format(ch.code)) else append(ch)
+        }
+        append('"')
+    }
+
+    private fun geocodeLookup(q: String, near: LatLng?, placesNote: String? = null): GoogleResult {
         if (!guard.tryConsume()) return GoogleResult.CapReached(guard.used())
         val url = buildString {
             append("https://maps.googleapis.com/maps/api/geocode/json?address=")
@@ -107,15 +181,15 @@ class GoogleGeocoder(
             }
             append("&key=").append(URLEncoder.encode(apiKey, "UTF-8"))
         }
-        val headers = buildMap {
-            put("X-Android-Package", packageName)
-            certSha1()?.let { put("X-Android-Cert", it.replace(":", "").uppercase()) }
-        }
-        return try {
+        val headers = androidHeaders()
+        val result = try {
             parse(fetch(url, headers))
         } catch (e: Exception) {
             GoogleResult.Error(e.message ?: "Google search unavailable", guard.remaining())
         }
+        // If Places failed for a reason the user can fix and Geocoding found nothing, say what Places said.
+        return if (result is GoogleResult.Found && result.places.isEmpty() && placesNote != null)
+            GoogleResult.Error(placesNote, guard.remaining()) else result
     }
 
     internal fun parse(json: String): GoogleResult {
@@ -153,6 +227,23 @@ class GoogleGeocoder(
     }
 
     companion object {
+        fun httpPostJson(url: String, headers: Map<String, String>, body: String): String {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 5000
+            c.readTimeout = 8000
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            try {
+                c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val stream = if (c.responseCode in 200..299) c.inputStream else (c.errorStream ?: throw java.io.IOException("HTTP ${c.responseCode}"))
+                return stream.bufferedReader().use { it.readText() }
+            } finally {
+                c.disconnect()
+            }
+        }
+
         fun httpGetWithHeaders(url: String, headers: Map<String, String>): String {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 5000

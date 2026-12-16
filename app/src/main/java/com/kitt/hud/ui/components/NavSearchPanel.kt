@@ -235,7 +235,7 @@ fun NavSearchPanel(
                             )
                         )
                         Text(
-                            "Used ${google.guard.used()} of ${google.guard.cap} this month. The app stops asking Google at ${google.guard.cap} " +
+                            "Business search (Places): ${google.placesGuard.used()} of ${google.placesGuard.cap} used this month; address fallback: ${google.guard.used()} of ${google.guard.cap}. Enable Places API (New) on your key. The app stops asking Google at each limit " +
                                 "(Google's free allowance is far higher). Also set a daily quota on the key in Google Cloud as a second stop.",
                             color = Color(0xFF93A1AE), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)
                         )
