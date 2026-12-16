@@ -202,7 +202,7 @@ class GoogleNavigationController(
         fun polylineRoute(points: List<LatLng>, timeSec: Double, destinationName: String): Route {
             val len = points.zipWithNext().sumOf { (a, b) -> com.kitt.hud.engine.route.GeoMath.distanceM(a, b) }
             val end = RouteManeuver(
-                type = ManeuverType.DESTINATION, valhallaType = 0, instruction = "", streetName = "",
+                type = ManeuverType.DESTINATION, instruction = "", streetName = "",
                 lengthM = len, timeSec = timeSec, beginShapeIndex = 0, endShapeIndex = points.size - 1
             )
             return Route(points, listOf(end), len, timeSec, destinationName)

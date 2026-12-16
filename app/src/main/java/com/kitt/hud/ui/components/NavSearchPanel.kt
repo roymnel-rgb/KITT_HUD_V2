@@ -239,6 +239,15 @@ fun NavSearchPanel(
                                 "(Google's free allowance is far higher). Also set a daily quota on the key in Google Cloud as a second stop.",
                             color = Color(0xFF93A1AE), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)
                         )
+                        val navGuard = (androidx.compose.ui.platform.LocalContext.current.applicationContext as com.kitt.hud.KittCockpitApplication).googleNavigation.guard
+                        Text(
+                            "ROUTING: ${navGuard.used()} of ${navGuard.cap} Google navigation requests used this month (${navGuard.remaining()} left). " +
+                                "Each time you pick a destination counts as one; starting guidance and rerouting are free. At the limit the app stops asking Google. " +
+                                "Turn-by-turn, ETA and lanes come from Google Navigation. Enable the Navigation SDK and Geocoding API on this key. " +
+                                "Drive attentively and use your own judgment; Google Maps data (c) Google.",
+                            color = Color(0xFF93A1AE), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)
+                                .testTag("nav_google_routing_usage")
+                        )
                     }
                 }
             }

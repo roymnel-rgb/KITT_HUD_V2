@@ -103,7 +103,6 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     private val journeyTick = MutableStateFlow(System.currentTimeMillis())
     val offlineNavigation = app.googleNavigation
     val navSession: StateFlow<com.kitt.hud.engine.route.NavSession> = offlineNavigation.session
-    val valhallaEngine = app.valhallaEngine
     val placeSearch = app.placeSearch
     val placeHistory = app.placeHistory
 
@@ -511,19 +510,6 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startOfflineNavigation() = offlineNavigation.start()
-
-    /** Installs a user-picked Valhalla tile extract; reports the outcome on the main thread. */
-    fun importMapData(uri: android.net.Uri, onDone: (String) -> Unit) {
-        viewModelScope.launch {
-            val result = withContext(kotlinx.coroutines.Dispatchers.IO) { valhallaEngine.importTiles(uri) }
-            onDone(
-                result.fold(
-                    onSuccess = { "MAP DATA INSTALLED (${it / 1_048_576} MB)" },
-                    onFailure = { "IMPORT FAILED: ${it.message}" }
-                )
-            )
-        }
-    }
 
     fun stopOfflineNavigation() = offlineNavigation.stop()
 

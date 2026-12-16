@@ -11,7 +11,6 @@ data class LaneInfo(
 
 data class RouteManeuver(
     val type: ManeuverType,
-    val valhallaType: Int,
     val instruction: String,
     val streetName: String,
     val lengthM: Double,
@@ -37,15 +36,3 @@ data class Route(
     }
     val totalShapeM: Double get() = if (cumulativeM.isEmpty()) 0.0 else cumulativeM.last()
 }
-
-/** A road edge from trace_attributes, reduced to what lane guidance needs. */
-data class EdgeLaneData(
-    val beginShapeIndex: Int,
-    val endShapeIndex: Int,
-    val laneCount: Int?,
-    val turnLanes: List<TurnLane>,
-    val speedLimitKmh: Int?
-)
-
-/** One entry of Valhalla's `turn_lanes`. [directionsMask] uses Valhalla's lane bitmask. */
-data class TurnLane(val directionsMask: Int, val valid: Boolean, val active: Boolean)

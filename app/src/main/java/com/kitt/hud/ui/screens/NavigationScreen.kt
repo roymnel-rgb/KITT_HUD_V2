@@ -116,13 +116,11 @@ fun NavigationScreen(
     gpsState: GpsState,
     navState: NavState,
     session: NavSession,
-    isMapDataReady: () -> Boolean,
     searchRepo: PlaceSearchRepository,
     history: PlaceHistory,
     onPreviewRoute: (Place) -> Unit,
     onStartNavigation: () -> Unit,
     onStopNavigation: () -> Unit,
-    onImportMapData: (Uri, (String) -> Unit) -> Unit,
     onCameraHealthChanged: (Boolean) -> Unit,
     onOpenMenu: () -> Unit,
     activeJourney: ActiveJourneyState = ActiveJourneyState(),
@@ -152,17 +150,6 @@ fun NavigationScreen(
     var showDiagnostics by remember { mutableStateOf(false) }
 
     var showSearch by remember { mutableStateOf(false) }
-    var mapReady by remember { mutableStateOf(isMapDataReady()) }
-    var importNote by remember { mutableStateOf("") }
-    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            importNote = "IMPORTING MAP DATA…"
-            onImportMapData(uri) { msg ->
-                importNote = msg
-                mapReady = isMapDataReady()
-            }
-        }
-    }
 
     // ---- AR engine selection: ARCore Geospatial when usable, else sensor projection ----
     val preferArCore = settings.arEngine != "SENSOR"
@@ -437,48 +424,6 @@ fun NavigationScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (!mapReady) {
-                Column(
-                    Modifier.background(NavPanel, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "OFFLINE MAP DATA NOT INSTALLED",
-                        color = Color(0xFFFFC857), fontSize = 12.sp, fontWeight = FontWeight.Bold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "1. DOWNLOAD GEORGIA MAPS",
-                            color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier
-                                .background(NavCyan, RoundedCornerShape(8.dp))
-                                .clickable {
-                                    runCatching {
-                                        context.startActivity(
-                                            android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                Uri.parse(GEORGIA_MAPS_URL)
-                                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                                .testTag("nav_download_map_data")
-                        )
-                        Text(
-                            text = "2. IMPORT tiles.tar",
-                            color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier
-                                .background(Color(0xFFFFC857), RoundedCornerShape(8.dp))
-                                .clickable { importPicker.launch(arrayOf("*/*")) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                                .testTag("nav_import_map_data")
-                        )
-                    }
-                }
-            }
-            if (importNote.isNotBlank()) Text(importNote, color = Color(0xFFB4C3D0), fontSize = 11.sp)
 
             when (session.status) {
                 NavStatus.CALCULATING, NavStatus.REROUTING ->
@@ -655,9 +600,6 @@ fun NavigationScreen(
         }
     }
 }
-
-/** Release page that the "Build Georgia map tiles" GitHub workflow publishes tiles.tar to. */
-private const val GEORGIA_MAPS_URL = "https://github.com/roymnel-rgb/KITT_HUD_V2/releases/tag/maps-georgia"
 
 @Composable
 private fun StatusChip(text: String, color: Color = NavCyan) {

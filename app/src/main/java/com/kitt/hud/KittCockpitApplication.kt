@@ -8,7 +8,6 @@ import com.kitt.hud.engine.memory.JourneyRecordingController
 import com.kitt.hud.engine.memory.JourneyRepository
 import com.kitt.hud.engine.nav.NavigationStateEngine
 import com.kitt.hud.engine.obd.ObdLinkEngine
-import com.kitt.hud.engine.route.ValhallaEngine
 import com.kitt.hud.engine.search.KeyValueStore
 import com.kitt.hud.engine.search.PlaceHistory
 import com.kitt.hud.engine.search.PlaceSearchRepository
@@ -44,7 +43,6 @@ class KittCockpitApplication : Application() {
         private set
     lateinit var fuelEconomyRepository: FuelEconomyRepository
         private set
-    lateinit var valhallaEngine: ValhallaEngine
         private set
     lateinit var placeSearch: PlaceSearchRepository
         private set
@@ -70,7 +68,6 @@ class KittCockpitApplication : Application() {
         }
         fuelEconomyRepository = FuelEconomyRepository(database.fuelDao())
 
-        valhallaEngine = ValhallaEngine(this)
         val googlePrefs = getSharedPreferences("google_search", MODE_PRIVATE)
         placeSearch = PlaceSearchRepository(
             google = com.kitt.hud.engine.search.GoogleGeocoder(
