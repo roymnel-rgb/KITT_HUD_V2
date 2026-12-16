@@ -66,11 +66,30 @@ object ArCoreSupport {
     fun availability(context: Context): String =
         runCatching { ArCoreApk.getInstance().checkAvailability(context).name }.getOrElse { "ERROR_${it.javaClass.simpleName}" }
 
-    /** Prompts Google Play to install or update Google Play Services for AR. Returns a short result string. */
-    fun requestInstall(activity: android.app.Activity): String =
-        runCatching {
+    /**
+     * Prompts Google Play to install or update Google Play Services for AR. Returns a short result string.
+     * If ARCore's own install flow fails, falls back to opening the Play Store page for it.
+     */
+    fun requestInstall(activity: android.app.Activity): String {
+        val avail = runCatching { ArCoreApk.getInstance().checkAvailability(activity) }.getOrNull()
+        if (avail == ArCoreApk.Availability.SUPPORTED_INSTALLED) return "ALREADY INSTALLED"
+        if (avail == ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE) return "PHONE NOT ARCORE-CAPABLE"
+        return runCatching {
             ArCoreApk.getInstance().requestInstall(activity, true).name
-        }.getOrElse { "ERROR_${it.javaClass.simpleName}" }
+        }.getOrElse { e ->
+            val opened = openPlayStore(activity)
+            "ERROR_${e.javaClass.simpleName}" + (e.message?.let { " ($it)" } ?: "") +
+                if (opened) " - OPENED PLAY STORE, INSTALL 'GOOGLE PLAY SERVICES FOR AR'" else " - INSTALL 'GOOGLE PLAY SERVICES FOR AR' FROM PLAY STORE"
+        }
+    }
+
+    private fun openPlayStore(activity: android.app.Activity): Boolean = runCatching {
+        activity.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.google.ar.core"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    }.getOrDefault(false)
 }
 
 /**
