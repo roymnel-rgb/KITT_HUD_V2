@@ -345,19 +345,6 @@ fun SettingsScreen(
                     enabled = !isVehicleMoving
                 ) { v -> onUpdateSettings { it.copy(lowFuelWarningPct = v) } }
             }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            HamburgerMenuButton(onClick = onOpenMenu)
-            Text(
-                text = "ALL PREFERENCES PERSISTED LOCALLY VIA JETPACK DATASTORE ($0 CLOUD COST)",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textMuted
-            )
 
             // Third column: Navigation, dashcam, camera calibration, fuel price alert
             Column(
@@ -441,6 +428,19 @@ fun SettingsScreen(
                     value = settings.baselineMpg.toFloat(), range = 10f..40f, enabled = !isVehicleMoving
                 ) { v -> onUpdateSettings { it.copy(baselineMpg = v.toDouble()) } }
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            HamburgerMenuButton(onClick = onOpenMenu)
+            Text(
+                text = "ALL PREFERENCES PERSISTED LOCALLY VIA JETPACK DATASTORE (\$0 CLOUD COST)",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted
+            )
         }
     }
 }
