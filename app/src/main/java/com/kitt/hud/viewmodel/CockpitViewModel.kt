@@ -101,7 +101,7 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     val voiceState: StateFlow<VoiceState> = voiceEngine.voiceState
     private val journeyCalculator = JourneyCalculationEngine()
     private val journeyTick = MutableStateFlow(System.currentTimeMillis())
-    val offlineNavigation = app.offlineNavigation
+    val offlineNavigation = app.googleNavigation
     val navSession: StateFlow<com.kitt.hud.engine.route.NavSession> = offlineNavigation.session
     val valhallaEngine = app.valhallaEngine
     val placeSearch = app.placeSearch
@@ -505,15 +505,9 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     /** Computes an offline route from the current GPS position and shows the preview. */
     fun previewOfflineRoute(place: com.kitt.hud.engine.search.Place) {
         val gps = gpsState.value
-        val lat = gps.latitude
-        val lng = gps.longitude
         offlineNavigation.metric = settings.value.speedUnit == SpeedUnit.KMH
-        if (lat == null || lng == null) {
-            offlineNavigation.stop()
-            return
-        }
         placeHistory.addRecent(place)
-        offlineNavigation.preview(com.kitt.hud.engine.route.LatLng(lat, lng), place, gps.bearingDeg?.toDouble())
+        offlineNavigation.preview(place)
     }
 
     fun startOfflineNavigation() = offlineNavigation.start()

@@ -42,6 +42,15 @@ class GoogleUsageGuard(
 
     fun remaining(): Int = (cap - used()).coerceAtLeast(0)
 
+    /** Gives back one reservation after a failure that Google documents as not billable. */
+    @Synchronized
+    fun refund() {
+        val month = monthKey()
+        if (store.get(KEY_MONTH) != month) return
+        val current = store.get(KEY_COUNT)?.toIntOrNull() ?: 0
+        store.put(KEY_COUNT, (current - 1).coerceAtLeast(0).toString())
+    }
+
     /** Reserves one request. Returns false (and counts nothing) once the monthly cap is reached. */
     @Synchronized
     fun tryConsume(): Boolean {

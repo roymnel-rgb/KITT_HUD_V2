@@ -8,8 +8,6 @@ import com.kitt.hud.engine.memory.JourneyRecordingController
 import com.kitt.hud.engine.memory.JourneyRepository
 import com.kitt.hud.engine.nav.NavigationStateEngine
 import com.kitt.hud.engine.obd.ObdLinkEngine
-import com.kitt.hud.engine.route.OfflineNavigationController
-import com.kitt.hud.engine.route.OfflineRouter
 import com.kitt.hud.engine.route.ValhallaEngine
 import com.kitt.hud.engine.search.KeyValueStore
 import com.kitt.hud.engine.search.PlaceHistory
@@ -52,7 +50,7 @@ class KittCockpitApplication : Application() {
         private set
     lateinit var placeHistory: PlaceHistory
         private set
-    lateinit var offlineNavigation: OfflineNavigationController
+    lateinit var googleNavigation: com.kitt.hud.engine.gnav.GoogleNavigationController
         private set
 
     override fun onCreate() {
@@ -89,10 +87,15 @@ class KittCockpitApplication : Application() {
             override fun get(key: String): String? = prefs.getString(key, null)
             override fun put(key: String, value: String) { prefs.edit().putString(key, value).apply() }
         })
-        offlineNavigation = OfflineNavigationController(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-            routerProvider = { if (valhallaEngine.isReady) OfflineRouter(valhallaEngine) else null },
-            workDispatcher = Dispatchers.Default
+        val gstore = object : KeyValueStore {
+            override fun get(key: String): String? = googlePrefs.getString(key, null)
+            override fun put(key: String, value: String) { googlePrefs.edit().putString(key, value).apply() }
+        }
+        googleNavigation = com.kitt.hud.engine.gnav.GoogleNavigationController(
+            app = this,
+            store = gstore,
+            guard = com.kitt.hud.engine.search.GoogleUsageGuard(gstore, prefix = "gnav"),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         )
     }
 }

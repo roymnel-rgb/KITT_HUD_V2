@@ -25,7 +25,9 @@ data class GNavSnapshot(
     val maneuverName: String,
     val instruction: String = "",
     val lanes: List<GNavLane> = emptyList(),
-    val followingManeuverName: String? = null
+    val followingManeuverName: String? = null,
+    /** True when Google says the route polyline changed (reroute / traffic reroute). */
+    val routeChanged: Boolean = false
 )
 
 object GoogleNavMapper {
@@ -37,14 +39,16 @@ object GoogleNavMapper {
             n.isEmpty() -> ManeuverType.STRAIGHT
             n.startsWith("DESTINATION") -> ManeuverType.DESTINATION
             n.contains("ROUNDABOUT") -> ManeuverType.ROUNDABOUT
+            n.startsWith("OFF_RAMP") && n.contains("LEFT") -> ManeuverType.EXIT_LEFT
+            n.startsWith("OFF_RAMP") -> ManeuverType.EXIT_RIGHT
+            n.startsWith("ON_RAMP") -> ManeuverType.MERGE
             n.contains("U_TURN") -> ManeuverType.U_TURN
             n.contains("SHARP_LEFT") -> ManeuverType.SHARP_LEFT
             n.contains("SHARP_RIGHT") -> ManeuverType.SHARP_RIGHT
             n.contains("SLIGHT_LEFT") -> ManeuverType.SLIGHT_LEFT
             n.contains("SLIGHT_RIGHT") -> ManeuverType.SLIGHT_RIGHT
-            n.startsWith("OFF_RAMP") && n.contains("LEFT") -> ManeuverType.EXIT_LEFT
-            n.startsWith("OFF_RAMP") && n.contains("RIGHT") -> ManeuverType.EXIT_RIGHT
-            n.startsWith("OFF_RAMP") -> ManeuverType.EXIT_RIGHT
+            n.contains("NORMAL_LEFT") -> ManeuverType.TURN_LEFT
+            n.contains("NORMAL_RIGHT") -> ManeuverType.TURN_RIGHT
             n.startsWith("FORK") && n.contains("LEFT") -> ManeuverType.FORK_LEFT
             n.startsWith("FORK") && n.contains("RIGHT") -> ManeuverType.FORK_RIGHT
             n.startsWith("MERGE") || n.startsWith("ON_RAMP") -> ManeuverType.MERGE

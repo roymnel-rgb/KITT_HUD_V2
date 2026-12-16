@@ -48,8 +48,14 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: CockpitViewModel by viewModels()
 
+    override fun onDestroy() {
+        (application as KittCockpitApplication).googleNavigation.attachActivity(null)
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (application as KittCockpitApplication).googleNavigation.attachActivity(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK)
