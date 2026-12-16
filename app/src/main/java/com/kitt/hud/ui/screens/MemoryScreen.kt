@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
@@ -136,13 +135,14 @@ fun MemoryScreen(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top Header: Title + Tabs + Auto-Trip + Start/Stop Journey Controls
+            // Top Header: Title + Tabs + Auto-Trip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -152,11 +152,12 @@ fun MemoryScreen(
                         color = colors.labelAmber
                     )
                     // Tab selector strip
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         MemoryTab.entries.forEach { tab ->
                             val selected = tab == activeTab
                             Box(
-                                modifier = Modifier
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.weight(1f)
                                     .background(
                                         if (selected) colors.ledRedDim else colors.panelSurface,
                                         RoundedCornerShape(6.dp)
@@ -167,11 +168,12 @@ fun MemoryScreen(
                                         RoundedCornerShape(6.dp)
                                     )
                                     .clickable { activeTab = tab }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .padding(vertical = 6.dp)
                                     .testTag(tab.tag)
                             ) {
                                 Text(
                                     text = tab.label,
+                                    maxLines = 1,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = if (selected) colors.textPrimary else colors.textMuted
                                 )
@@ -215,25 +217,16 @@ fun MemoryScreen(
                         )
                     }
 
-                    Button(
-                        onClick = onToggleJourneyRecording,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (activeJourney.isRecordingJourney) colors.ledRed else colors.ledGreen
-                        ),
-                        modifier = Modifier.testTag("memory_toggle_journey_button")
-                    ) {
-                        Icon(
-                            imageVector = if (activeJourney.isRecordingJourney) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-                            contentDescription = "Start or stop journey recording",
-                            tint = if (activeJourney.isRecordingJourney) colors.textPrimary else colors.background,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (activeJourney.isRecordingJourney) "STOP TRIP" else "START TRIP",
-                            color = if (activeJourney.isRecordingJourney) colors.textPrimary else colors.background,
-                            fontWeight = FontWeight.Bold
-                        )
+                    if (activeJourney.isRecordingJourney) {
+                        Button(
+                            onClick = onToggleJourneyRecording,
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.ledRed),
+                            modifier = Modifier.testTag("memory_toggle_journey_button")
+                        ) {
+                            Icon(Icons.Filled.Stop, null, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("STOP TRIP", color = colors.textPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -510,7 +503,7 @@ private fun JourneysHistoryTab(
             Spacer(modifier = Modifier.height(6.dp))
             if (journeys.isEmpty()) {
                 Text(
-                    text = "Tap TRIP in AR Navigation or START TRIP here. Tap STOP to save, then select your journey to see the route. VIDEO records dashcam clips separately.",
+                    text = "Tap TRIP in AR Navigation to start recording. Tap STOP to save, then select your journey to see the route. VIDEO records dashcam clips separately.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textMuted
                 )

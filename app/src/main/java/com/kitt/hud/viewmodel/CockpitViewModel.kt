@@ -51,7 +51,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -234,7 +233,11 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
                     obdEngine.hasBluetoothConnectPermission() &&
                     obdDiagnostics.value.connectionState == ObdConnectionState.DISCONNECTED
                 ) {
-                    attemptAutoConnectRememberedObd()
+                    if (cfg.lastObdAddress.isNotBlank()) {
+                        obdEngine.connect(cfg.lastObdAddress, cfg.lastObdName.ifBlank { null })
+                    } else {
+                        autoConnectFirstPairedObdIfPresent()
+                    }
                 }
             }
         }
@@ -257,9 +260,6 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
 
     fun stopSensors() {
         gpsCompassEngine.stop()
-        // Stop scanning for an adapter while the app is in the background (battery). A live OBD session
-        // keeps running, and the search restarts from startSensors() when the app returns.
-        obdEngine.stopAutoConnect()
     }
 
     fun hasBtConnectPermission(): Boolean = obdEngine.refreshPermissionState()
@@ -268,26 +268,23 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
         obdEngine.refreshPairedDevices()
     }
 
-    /**
-     * Called on launch, when permissions arrive, and whenever the app returns to the foreground.
-     * Starts the engine's adapter search: remembered adapter, then paired OBD dongles, then a Bluetooth
-     * scan for an unpaired one. Whatever is found is saved as the remembered adapter and connected.
-     */
     fun attemptAutoConnectRememberedObd() {
         if (userManuallyDisconnected) return
         if (!obdEngine.refreshPermissionState()) return
         val state = obdDiagnostics.value.connectionState
         if (state != ObdConnectionState.DISCONNECTED && state != ObdConnectionState.ERROR) return
-        viewModelScope.launch {
-            // Wait for the stored settings instead of reading the StateFlow, which still holds
-            // defaults for a moment after launch (the remembered adapter would look blank).
-            val cfg = settingsRepo.settingsFlow.first()
-            if (userManuallyDisconnected) return@launch
-            obdEngine.startAutoConnect(
-                rememberedAddress = cfg.lastObdAddress.ifBlank { null },
-                rememberedName = cfg.lastObdName.ifBlank { null }
-            ) { device -> autoConnectObdDevice(device) }
+        val cfg = settings.value
+        if (cfg.lastObdAddress.isNotBlank()) {
+            obdEngine.connect(cfg.lastObdAddress, cfg.lastObdName.ifBlank { null })
+        } else {
+            autoConnectFirstPairedObdIfPresent()
         }
+    }
+
+    private fun autoConnectFirstPairedObdIfPresent() {
+        val paired = obdEngine.refreshPairedDevices()
+        val likely = paired.firstOrNull { it.isLikelyObd } ?: return
+        connectObdDevice(likely)
     }
 
     /**
@@ -311,17 +308,6 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
         if (candidate != null) {
             connectObdDevice(candidate)
         }
-    }
-
-    /** Launch-time pick: remembers the adapter and connects without restarting a session already underway. */
-    private fun autoConnectObdDevice(device: PairedObdDevice) {
-        userManuallyDisconnected = false
-        viewModelScope.launch {
-            settingsRepo.updateSettings {
-                it.copy(lastObdAddress = device.address, lastObdName = device.name)
-            }
-        }
-        obdEngine.reconnect(device.address, device.name, force = false)
     }
 
     fun connectObdDevice(device: PairedObdDevice) {
