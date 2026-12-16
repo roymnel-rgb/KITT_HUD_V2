@@ -40,7 +40,7 @@ jobs:
       - name: Dump Google Navigation SDK public API (so code matches the real signatures)
         if: always()
         run: |
-          J="$(find ~/.gradle -name 'navigation-*.aar' | head -1)"
+          J="$(find ~/.gradle -path '*com.google.android.libraries.navigation*' -name 'navigation-*.aar' | head -1)"
           echo "AAR: $J"
           [ -z "$J" ] && exit 0
           mkdir -p /tmp/nav && cd /tmp/nav && unzip -oq "$J" classes.jar
@@ -48,7 +48,7 @@ jobs:
           for f in $(unzip -l classes.jar | grep -i "turnbyturn" | awk '{print $4}' | grep -v 'internal' | sed 's/\.class$//' | tr '/' '.'); do
             echo "=== $f"; javap -public -cp classes.jar "$f" 2>&1 | head -60
           done
-          javap -public -cp classes.jar 'com.google.android.libraries.navigation.NavigationApi$OnTermsResponseListener' 'com.google.android.libraries.navigation.ListenableResultFuture$OnResultListener' 'com.google.android.libraries.navigation.Waypoint$Builder' 'com.google.android.libraries.navigation.TimeAndDistance'
+          javap -public -cp classes.jar 'com.google.android.libraries.navigation.NavigationApi$OnTermsResponseListener' 'com.google.android.libraries.navigation.ArrivalEvent' 'com.google.android.libraries.navigation.NavigationApi$NavigatorListener' 'com.google.android.libraries.navigation.ListenableResultFuture$OnResultListener' 'com.google.android.libraries.navigation.Waypoint$Builder' 'com.google.android.libraries.navigation.TimeAndDistance'
 
       - name: Verify APK signing SHA-1 matches the ARCore-registered fingerprint
         run: |
