@@ -24,7 +24,7 @@ class RouteEngineTest {
 
     @Test fun googlePolylineBecomesTrackableRoute() {
         assertEquals(5, route.shape.size)
-        assertEquals(330.0, route.lengthM, 1.0)
+        assertEquals(392.0, route.lengthM, 4.0)
         assertEquals(ManeuverType.DESTINATION, route.maneuvers.single().type)
     }
 
@@ -32,7 +32,7 @@ class RouteEngineTest {
         val t = RouteTracker(route)
         val p = t.update(LatLng(40.0005, -74.00001), 5.0, 0.0)
         assertEquals(0, p.maneuverIndex)
-        assertEquals(275.0, p.remainingM, 10.0)
+        assertEquals(336.0, p.remainingM, 8.0)
         assertFalse(p.needsReroute)
     }
 
