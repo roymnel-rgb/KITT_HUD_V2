@@ -62,27 +62,15 @@ class ObdLinkEngine(private val context: Context) {
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private const val CONNECT_TIMEOUT_MS = 10_000L
         private const val MAX_CONSECUTIVE_PRIMARY_ERRORS = 6
-        /**
-         * Names of real OBD-II dongles. Deliberately excludes loose words such as "CAR" or "SCAN":
-         * a car stereo or head unit named "My Car" must never be mistaken for the adapter.
-         */
-        private val LIKELY_OBD_KEYWORDS = listOf(
-            "OBD", "VEEPEAK", "VP11", "ELM", "V-LINK", "VLINK", "VGATE", "KONNWEI", "BAFX", "ICAR"
-        )
-
-        /** One Bluetooth Classic discovery sweep; the system itself caps a sweep at roughly 12 s. */
-        private const val DISCOVERY_WINDOW_MS = 13_000L
-        private const val PAIRING_TIMEOUT_MS = 60_000L
+        private val LIKELY_OBD_KEYWORDS = listOf("OBD", "VEEPEAK", "VP11", "ELM", "CAR", "SCAN", "V-LINK")
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lifecycleMutex = Mutex()
     private val sessionCounter = AtomicLong(0L)
     private val rateTracker = PollingRateTracker(windowMs = 3_000L)
-    private val discovery = ObdAdapterDiscovery(context)
 
     private var connectionJob: Job? = null
-    private var autoConnectJob: Job? = null
     private var watchdogJob: Job? = null
     private var btStateReceiverRegistered = false
 
@@ -196,138 +184,11 @@ class ObdLinkEngine(private val context: Context) {
             PairedObdDevice(
                 name = name,
                 address = dev.address,
-                isLikelyObd = LIKELY_OBD_KEYWORDS.any { upper.contains(it) } &&
-                    ObdAdapterDiscovery.isPlausibleAdapterClass(
-                        runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull()
-                    )
+                isLikelyObd = LIKELY_OBD_KEYWORDS.any { upper.contains(it) }
             )
         }.sortedWith(compareByDescending<PairedObdDevice> { it.isLikelyObd }.thenBy { it.name })
         _pairedDevices.value = mapped
         return mapped
-    }
-
-    /**
-     * Launch-time adapter search. Looks, in order, for:
-     *  1. the remembered adapter (if it is still paired),
-     *  2. any paired device that looks like an OBD-II dongle,
-     *  3. an unpaired adapter in range, found with a Bluetooth discovery sweep and then paired
-     *     (Android shows its pairing dialog; the adapter PIN is usually 1234 or 0000).
-     * The chosen adapter is handed to [onAdapterSelected], which is expected to persist it and start the
-     * connection (see CockpitViewModel.connectObdDevice). While nothing is found the sweep repeats with
-     * a gentle backoff, and the connection state reads SCANNING so the UI can show progress.
-     * Does nothing while a session is already running or a search is already in progress.
-     */
-    fun startAutoConnect(
-        rememberedAddress: String?,
-        rememberedName: String?,
-        onAdapterSelected: (PairedObdDevice) -> Unit
-    ) {
-        if (autoConnectJob?.isActive == true) return
-        if (connectionJob?.isActive == true &&
-            _diagnostics.value.connectionState != ObdConnectionState.DISCONNECTED &&
-            _diagnostics.value.connectionState != ObdConnectionState.ERROR
-        ) return
-        autoConnectJob = scope.launch {
-            runAutoConnect(rememberedAddress, rememberedName, onAdapterSelected)
-        }
-    }
-
-    /** Stops an in-progress adapter search (app backgrounded, user pressed DISCONNECT, ...). */
-    fun stopAutoConnect() {
-        autoConnectJob?.cancel()
-        autoConnectJob = null
-        if (_diagnostics.value.connectionState == ObdConnectionState.SCANNING) {
-            _diagnostics.update { it.copy(connectionState = ObdConnectionState.DISCONNECTED, lastError = null) }
-        }
-    }
-
-    private fun publishSearchState(state: ObdConnectionState, note: String?) {
-        _diagnostics.update {
-            it.copy(
-                connectionState = state,
-                bluetoothPermissionGranted = hasBluetoothConnectPermission(),
-                bluetoothConnected = false,
-                elmInitialized = false,
-                ecuResponding = false,
-                pollingHz = 0.0,
-                lastError = note
-            )
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private suspend fun CoroutineScope.runAutoConnect(
-        rememberedAddress: String?,
-        rememberedName: String?,
-        onAdapterSelected: (PairedObdDevice) -> Unit
-    ) {
-        var round = 0
-        while (isActive) {
-            if (!refreshPermissionState()) {
-                publishSearchState(ObdConnectionState.ERROR, "Bluetooth permission required")
-                return
-            }
-            val adapter = getBluetoothAdapter()
-            if (adapter == null) {
-                publishSearchState(ObdConnectionState.ERROR, "This phone has no Bluetooth")
-                return
-            }
-            if (!adapter.isEnabled) {
-                publishSearchState(ObdConnectionState.SCANNING, "Bluetooth is off. Turn it on to find the adapter")
-                delay(3_000L)
-                continue
-            }
-            publishSearchState(ObdConnectionState.SCANNING, null)
-
-            // 1 + 2: remembered adapter first, then anything already paired that looks like an OBD dongle
-            val paired = refreshPairedDevices()
-            // A dongle-looking paired device wins over a remembered one that does not look like a dongle
-            // (this heals a wrong earlier pick, e.g. the car's own Bluetooth). The remembered adapter is
-            // still preferred among the dongle-looking ones, and used as-is when none looks like a dongle.
-            val remembered = paired.firstOrNull {
-                !rememberedAddress.isNullOrBlank() && it.address.equals(rememberedAddress, ignoreCase = true)
-            }
-            val pick = (if (remembered?.isLikelyObd == true) remembered else null)
-                ?: paired.firstOrNull { it.isLikelyObd }
-                ?: remembered
-            if (pick != null) {
-                onAdapterSelected(pick)
-                return
-            }
-
-            // 3: not paired yet, so look for it
-            if (!hasBluetoothScanPermission()) {
-                publishSearchState(
-                    ObdConnectionState.ERROR,
-                    "Pair the OBD adapter in Android Bluetooth settings (Bluetooth scan permission not granted)"
-                )
-                return
-            }
-            val found = discovery.findAdapter(adapter, rememberedAddress, DISCOVERY_WINDOW_MS)
-            if (found != null) {
-                val name = runCatching { found.name }.getOrNull()?.takeIf { it.isNotBlank() }
-                    ?: rememberedName?.takeIf { it.isNotBlank() }
-                    ?: "OBD-II adapter"
-                publishSearchState(
-                    ObdConnectionState.SCANNING,
-                    "Pairing with $name. Enter the adapter PIN when Android asks (usually 1234 or 0000)"
-                )
-                if (discovery.ensureBonded(found, PAIRING_TIMEOUT_MS)) {
-                    refreshPairedDevices()
-                    onAdapterSelected(PairedObdDevice(name = name, address = found.address, isLikelyObd = true))
-                    return
-                }
-            }
-
-            round++
-            delay(
-                when {
-                    round < 3 -> 8_000L
-                    round < 8 -> 20_000L
-                    else -> 45_000L
-                }
-            )
-        }
     }
 
     fun connect(address: String, deviceName: String? = null) {
@@ -356,21 +217,13 @@ class ObdLinkEngine(private val context: Context) {
      * Explicit manual reconnect: cancels any pending backoff sleep and starts a fresh immediate
      * connection attempt to [address] (or the previously targeted adapter).
      */
-    /**
-     * Starts (or restarts) the link. With [force] = false the call is ignored when a session to the same
-     * adapter is already running, so overlapping launch-time triggers (permission result, resume,
-     * adapter search) can never tear down a connection attempt that is still in progress.
-     */
-    fun reconnect(address: String? = null, deviceName: String? = null, force: Boolean = true) {
+    fun reconnect(address: String? = null, deviceName: String? = null) {
         val resolvedAddr = (address ?: targetDeviceAddress)?.trim()?.uppercase(Locale.US) ?: return
         if (resolvedAddr.isBlank()) return
         val resolvedName = deviceName ?: targetDeviceName
 
         scope.launch {
             lifecycleMutex.withLock {
-                if (!force && autoReconnectEnabled && connectionJob?.isActive == true &&
-                    targetDeviceAddress.equals(resolvedAddr, ignoreCase = true)
-                ) return@withLock
                 startNewSessionLocked(resolvedAddr, resolvedName)
             }
         }
@@ -402,8 +255,6 @@ class ObdLinkEngine(private val context: Context) {
     }
 
     fun disconnect() {
-        autoConnectJob?.cancel()
-        autoConnectJob = null
         scope.launch {
             lifecycleMutex.withLock {
                 sessionCounter.incrementAndGet()
@@ -432,7 +283,6 @@ class ObdLinkEngine(private val context: Context) {
 
     fun shutdown() {
         autoReconnectEnabled = false
-        autoConnectJob?.cancel()
         closeTransportQuietly()
         connectionJob?.cancel()
         watchdogJob?.cancel()
@@ -657,19 +507,9 @@ class ObdLinkEngine(private val context: Context) {
         }
         insecureResult.getOrNull()?.let { return it }
 
-        // Last resort used by many ELM327 apps: connect straight to RFCOMM channel 1, skipping the
-        // SDP lookup that some budget dongles answer badly.
-        val channelResult = runCatching {
-            @Suppress("DiscouragedPrivateApi")
-            val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
-            connectSocketWithTimeout(m.invoke(device, 1) as BluetoothSocket)
-        }
-        channelResult.getOrNull()?.let { return it }
-
         val secureErr = secureResult.exceptionOrNull()?.message ?: "secure RFCOMM failed"
         val insecureErr = insecureResult.exceptionOrNull()?.message ?: "insecure RFCOMM failed"
-        val channelErr = channelResult.exceptionOrNull()?.message ?: "channel-1 RFCOMM failed"
-        throw IOException("SPP connect failed (secure: $secureErr / insecure: $insecureErr / ch1: $channelErr)")
+        throw IOException("Bluetooth Classic SPP connect failed ($secureErr / $insecureErr)")
     }
 
     @SuppressLint("MissingPermission")

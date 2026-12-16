@@ -7,8 +7,10 @@ Package `com.kitt.hud`, applicationId `com.kitt.hud.v2` (installs alongside v1).
 - **Porsche analogue cluster rebuilt** to match `docs/reference/PORSCHE_target.png`
   (chrome bezels, amber/orange ticks, red needles, centre MFD, side dials).
   Drawn in one Canvas in reference-image units. Live OBD-II data drives the needles and MFD.
-- **OBD-II auto-connect at launch**: remembered adapter -> paired OBD adapters -> Bluetooth
-  discovery sweep -> pair -> connect, retrying with backoff. Status shows as "LOOKING FOR ADAPTER".
+- **OBD-II auto-connect at launch** uses the HUD_VERSION_7 Bluetooth Classic SPP connection.
+  Pair the scanner in Android first and grant Nearby devices access. The app tries its saved
+  scanner, then looks for a likely paired adapter if no address is saved. Select the scanner
+  manually in LINK if necessary. Disconnect the older app before connecting V2.
 
 ## Notes
 - Gear column on the cluster is decorative (standard OBD-II has no gear PID).
