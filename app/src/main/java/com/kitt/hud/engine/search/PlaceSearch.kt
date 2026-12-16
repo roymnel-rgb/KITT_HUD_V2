@@ -107,7 +107,9 @@ sealed interface SearchResult {
 class PlaceSearchRepository(
     private val fetch: (String) -> String = ::httpGet,
     private val baseUrl: String = "https://photon.komoot.io/api/",
-    private val censusBaseUrl: String = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
+    private val censusBaseUrl: String = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
+    /** Optional Google address search (explicit tap, capped); null when not set up. */
+    val google: GoogleGeocoder? = null
 ) {
     fun search(query: String, near: LatLng?, limit: Int = 8): SearchResult {
         val q = query.trim()

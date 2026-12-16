@@ -73,7 +73,17 @@ class KittCockpitApplication : Application() {
         fuelEconomyRepository = FuelEconomyRepository(database.fuelDao())
 
         valhallaEngine = ValhallaEngine(this)
-        placeSearch = PlaceSearchRepository()
+        val googlePrefs = getSharedPreferences("google_search", MODE_PRIVATE)
+        placeSearch = PlaceSearchRepository(
+            google = com.kitt.hud.engine.search.GoogleGeocoder(
+                store = object : KeyValueStore {
+                    override fun get(key: String): String? = googlePrefs.getString(key, null)
+                    override fun put(key: String, value: String) { googlePrefs.edit().putString(key, value).apply() }
+                },
+                packageName = packageName,
+                certSha1 = { com.kitt.hud.engine.ar.SigningCheck.installedSha1(this) }
+            )
+        )
         val prefs = getSharedPreferences("nav_places", MODE_PRIVATE)
         placeHistory = PlaceHistory(object : KeyValueStore {
             override fun get(key: String): String? = prefs.getString(key, null)

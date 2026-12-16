@@ -57,7 +57,9 @@ import com.kitt.hud.engine.search.Place
 import com.kitt.hud.engine.search.PlaceHistory
 import com.kitt.hud.engine.search.PlaceKind
 import com.kitt.hud.engine.search.PlaceSearchRepository
+import com.kitt.hud.engine.search.GoogleResult
 import com.kitt.hud.engine.search.SearchResult
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -94,6 +96,13 @@ fun NavSearchPanel(
     var offlineNote by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var historyTick by remember { mutableStateOf(0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val google = repo.google
+    var googlePlaces by remember { mutableStateOf<List<Place>>(emptyList()) }
+    var googleNote by remember { mutableStateOf<String?>(null) }
+    var googleBusy by remember { mutableStateOf(false) }
+    var showGoogleSetup by remember { mutableStateOf(false) }
+    var googleTick by remember { mutableStateOf(0) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -155,7 +164,85 @@ fun NavSearchPanel(
                 fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
             )
-            val rows = (online + local).distinctBy { "${it.name}|${"%.4f".format(it.lat)}|${"%.4f".format(it.lng)}" }
+            if (google != null) {
+                // Google lookups are explicit taps only (never per keystroke) and are capped per month.
+                val ready = remember(googleTick, showGoogleSetup) { google.isReady }
+                val remaining = remember(googleTick, googleBusy) { google.guard.remaining() }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (ready) {
+                        Text(
+                            text = if (googleBusy) "ASKING GOOGLE…" else "SEARCH WITH GOOGLE · $remaining LEFT THIS MONTH",
+                            color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier
+                                .background(if (query.trim().length >= 3 && !googleBusy && remaining > 0) Cyan else Color(0xFF3A4652), RoundedCornerShape(8.dp))
+                                .clickable(enabled = query.trim().length >= 3 && !googleBusy && remaining > 0) {
+                                    googleBusy = true
+                                    scope.launch {
+                                        val r = withContext(Dispatchers.IO) { google.lookup(query, near) }
+                                        when (r) {
+                                            is GoogleResult.Found -> {
+                                                googlePlaces = r.places
+                                                googleNote = if (r.places.isEmpty()) "GOOGLE FOUND NOTHING FOR THAT TEXT" else null
+                                            }
+                                            is GoogleResult.CapReached -> googleNote = "MONTHLY GOOGLE LIMIT REACHED (${r.used}). USING FREE SEARCH"
+                                            is GoogleResult.Error -> googleNote = r.message.uppercase()
+                                            GoogleResult.NotConfigured -> googleNote = "GOOGLE SEARCH IS OFF"
+                                        }
+                                        googleBusy = false
+                                        googleTick++
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .testTag("nav_google_search")
+                        )
+                    }
+                    Text(
+                        text = if (showGoogleSetup) "HIDE GOOGLE SETUP" else "GOOGLE SETUP",
+                        color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { showGoogleSetup = !showGoogleSetup }.padding(6.dp)
+                            .testTag("nav_google_setup_toggle")
+                    )
+                }
+                googleNote?.let {
+                    Text(it, color = Color(0xFFFFB347), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                }
+                if (showGoogleSetup) {
+                    var keyText by remember { mutableStateOf(google.apiKey) }
+                    var enabled by remember { mutableStateOf(google.enabled) }
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 8.dp)
+                            .background(Color(0xFF0E151D), RoundedCornerShape(10.dp)).padding(12.dp)
+                            .testTag("nav_google_setup")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("USE GOOGLE ADDRESS SEARCH", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.Switch(checked = enabled, onCheckedChange = { enabled = it; google.enabled = it; googleTick++ })
+                        }
+                        OutlinedTextField(
+                            value = keyText,
+                            onValueChange = { keyText = it; google.apiKey = it; googleTick++ },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("nav_google_key"),
+                            singleLine = true,
+                            label = { Text("Google API key (stays on this phone)", color = Color(0xFF7A8794)) },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF2B3948), cursorColor = Cyan
+                            )
+                        )
+                        Text(
+                            "Used ${google.guard.used()} of ${google.guard.cap} this month. The app stops asking Google at ${google.guard.cap} " +
+                                "(Google's free allowance is far higher). Also set a daily quota on the key in Google Cloud as a second stop.",
+                            color = Color(0xFF93A1AE), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+            val rows = (googlePlaces + online + local).distinctBy { "${it.name}|${"%.4f".format(it.lat)}|${"%.4f".format(it.lng)}" }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(rows) { p ->
                     val isSaved = savedNames.any { it.name == p.name && Math.abs(it.lat - p.lat) < 1e-4 }
