@@ -44,9 +44,11 @@ jobs:
           echo "AAR: $J"
           [ -z "$J" ] && exit 0
           mkdir -p /tmp/nav && cd /tmp/nav && unzip -oq "$J" classes.jar
-          for c in NavInfo StepInfo Lane LaneDirection Maneuver Navigator NavigationApi TurnByTurnManager Waypoint RoutingOptions RouteSegment ListenableResultFuture 'Navigator$RouteStatus' 'Navigator$AudioGuidance' 'NavInfo$NavState' 'Navigator$NavigatorListener' 'NavigationApi$NavigatorListener' 'NavigationApi$ErrorCode' 'TermsResponse' 'NavigationUpdatesOptions' 'LaneDirection$LaneShape' 'Navigator$ArrivalListener' 'Navigator$RouteChangedListener'; do
-            echo "=== $c"; javap -public -cp classes.jar "com.google.android.libraries.navigation.$c" 2>&1 | head -80
+          unzip -l classes.jar | grep -i "turnbyturn" | awk '{print $4}' | head -60
+          for f in $(unzip -l classes.jar | grep -i "turnbyturn" | awk '{print $4}' | grep -v 'internal' | sed 's/\.class$//' | tr '/' '.'); do
+            echo "=== $f"; javap -public -cp classes.jar "$f" 2>&1 | head -60
           done
+          javap -public -cp classes.jar 'com.google.android.libraries.navigation.NavigationApi$OnTermsResponseListener' 'com.google.android.libraries.navigation.ListenableResultFuture$OnResultListener' 'com.google.android.libraries.navigation.Waypoint$Builder' 'com.google.android.libraries.navigation.TimeAndDistance'
 
       - name: Verify APK signing SHA-1 matches the ARCore-registered fingerprint
         run: |
