@@ -56,6 +56,7 @@ android {
     }
   }
   compileOptions {
+    isCoreLibraryDesugaringEnabled = true
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
@@ -121,6 +122,9 @@ dependencies {
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.arcore)
+  // Google Navigation SDK: routing, live-traffic ETA, lane guidance. Billing is capped by GoogleUsageGuard (990/month).
+  implementation("com.google.android.libraries.navigation:navigation:7.6.0")
+  coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
   implementation(libs.play.services.auth)
   implementation(libs.valhalla.mobile)
   implementation(libs.valhalla.models)

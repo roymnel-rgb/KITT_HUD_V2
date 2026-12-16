@@ -37,6 +37,17 @@ jobs:
       - name: Assemble installable Debug APK
         run: ./gradlew :app:assembleDebug
 
+      - name: Dump Google Navigation SDK public API (so code matches the real signatures)
+        if: always()
+        run: |
+          J="$(find ~/.gradle -name 'navigation-*.aar' | head -1)"
+          echo "AAR: $J"
+          [ -z "$J" ] && exit 0
+          mkdir -p /tmp/nav && cd /tmp/nav && unzip -oq "$J" classes.jar
+          for c in NavInfo StepInfo Lane LaneDirection Maneuver Navigator NavigationApi TurnByTurnManager Waypoint RoutingOptions RouteSegment ListenableResultFuture 'Navigator$RouteStatus' 'Navigator$AudioGuidance' 'NavInfo$NavState' 'Navigator$NavigatorListener' 'NavigationApi$NavigatorListener' 'NavigationApi$ErrorCode' 'TermsResponse' 'NavigationUpdatesOptions' 'LaneDirection$LaneShape' 'Navigator$ArrivalListener' 'Navigator$RouteChangedListener'; do
+            echo "=== $c"; javap -public -cp classes.jar "com.google.android.libraries.navigation.$c" 2>&1 | head -80
+          done
+
       - name: Verify APK signing SHA-1 matches the ARCore-registered fingerprint
         run: |
           set -euo pipefail
