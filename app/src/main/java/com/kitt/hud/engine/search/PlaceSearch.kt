@@ -36,10 +36,10 @@ object CensusParser {
         val matches = MiniJson.parse(json).asObj()?.get("result").asObj()?.get("addressMatches").asList() ?: return emptyList()
         return matches.mapNotNull { m ->
             val o = m.asObj() ?: return@mapNotNull null
-            val full = o["matchedAddress"].str() ?: return@mapNotNull null
+            val full = o.str("matchedAddress") ?: return@mapNotNull null
             val c = o["coordinates"].asObj() ?: return@mapNotNull null
-            val lng = c["x"].num() ?: return@mapNotNull null
-            val lat = c["y"].num() ?: return@mapNotNull null
+            val lng = c.num("x") ?: return@mapNotNull null
+            val lat = c.num("y") ?: return@mapNotNull null
             val name = full.substringBefore(",").trim().lowercase().split(" ")
                 .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
             val sub = full.substringAfter(",", "").trim()
