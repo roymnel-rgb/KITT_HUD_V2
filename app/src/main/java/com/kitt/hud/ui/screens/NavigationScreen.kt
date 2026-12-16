@@ -197,6 +197,7 @@ fun NavigationScreen(
 
     // ---- Dashcam: CameraX owns the camera while recording, so ARCore pauses (sensor AR continues) ----
     val dashcam = remember { DashcamRecorder(context) }
+    val dashcamCropper = remember { com.kitt.hud.engine.vision.DashcamCropper(context) }
     val videoCapture = remember(settings.dashcamQuality) { dashcam.createVideoCapture(settings.dashcamQuality) }
     var dashcamOn by remember { mutableStateOf(false) }
     var cameraBound by remember { mutableStateOf(false) }
@@ -222,6 +223,15 @@ fun NavigationScreen(
                 val started = dashcam.start(videoCapture, file, withAudio) { code ->
                     onVideoRecordingChanged(false, file.absolutePath)
                     if (code != 0) dashcamNote = "DASHCAM STOPPED (CODE $code)"
+                    else {
+                        // Recorded video is the full camera image; trim it to what the screen showed (mount cropped out).
+                        val cfg = CameraCropConfig(settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom, settings.cameraZoom)
+                        val dm = context.resources.displayMetrics
+                        val aspect = maxOf(dm.widthPixels, dm.heightPixels).toFloat() / minOf(dm.widthPixels, dm.heightPixels)
+                        dashcamCropper.cropInPlace(file, cfg, aspect) { ok ->
+                            if (!ok) dashcamNote = "CLIP SAVED UNCROPPED"
+                        }
+                    }
                 }
                 if (!started) { dashcamNote = "DASHCAM COULD NOT START"; dashcamOn = false; break }
                 if (firstSegment) onVideoRecordingChanged(true, file.absolutePath)
