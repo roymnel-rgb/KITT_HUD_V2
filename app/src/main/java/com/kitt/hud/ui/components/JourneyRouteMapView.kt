@@ -187,46 +187,61 @@ object JourneyMapMath {
 }
 
 /**
- * Free slippy-tile loader with memory LruCache and persistent disk cache.
- * Primary: CARTO Dark Matter (free OSM vector-derived raster, fits K.I.T.T. black cockpit).
- * Fallback: OpenStreetMap Standard tile server.
- * Zero paid API keys; respects usage limits with strict local caching and proper User-Agent.
+ * Slippy-tile loader with memory LruCache and persistent disk cache.
+ * Dark CARTO tiles are used only with the user's own free CARTO key (keyless requests come back
+ * watermarked "API KEY REQUIRED"); otherwise OpenStreetMap tiles. Each source/key has its own cache folder.
  */
 private object SlippyTileCache {
     private val memoryCache = LruCache<String, Bitmap>(64)
+    @Volatile private var legacyCleared = false
+
+    fun clearMemory() { memoryCache.evictAll() }
+
+    fun cartoKey(context: Context): String =
+        context.getSharedPreferences("map_tiles", Context.MODE_PRIVATE).getString("carto_key", "").orEmpty()
+
+    fun saveCartoKey(context: Context, raw: String) {
+        context.getSharedPreferences("map_tiles", Context.MODE_PRIVATE).edit()
+            .putString("carto_key", com.kitt.hud.engine.map.MapTileSources.cleanKey(raw)).apply()
+        clearMemory()
+    }
 
     suspend fun loadTile(context: Context, z: Int, x: Int, y: Int): Bitmap? {
-        val key = "$z/$x/$y"
-        memoryCache.get(key)?.let { return it }
+        val sources = com.kitt.hud.engine.map.MapTileSources.sources(z, x, y, cartoKey(context))
+        val memKey = "${sources.first().id}/$z/$x/$y"
+        memoryCache.get(memKey)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val cacheDir = File(context.cacheDir, "map_tiles/$z/$x")
-            val diskFile = File(cacheDir, "$y.png")
+            if (!legacyCleared) {
+                // Older versions cached watermarked CARTO tiles here; never show them again.
+                runCatching { File(context.cacheDir, "map_tiles").deleteRecursively() }
+                legacyCleared = true
+            }
+            fun diskFile(id: String) = File(context.cacheDir, "map_tiles_v2/$id/$z/$x/$y.png")
 
-            // 1. Check local disk cache first
-            if (diskFile.exists() && diskFile.length() > 100L) {
-                val decoded = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
-                if (decoded != null) {
-                    memoryCache.put(key, decoded)
-                    return@withContext decoded
+            // 1. Disk cache, best source first
+            for (src in sources) {
+                val f = diskFile(src.id)
+                if (f.exists() && f.length() > 100L) {
+                    val decoded = runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
+                    if (decoded != null) {
+                        memoryCache.put(memKey, decoded)
+                        return@withContext decoded
+                    }
                 }
             }
-
-            // 2. Fetch from free tile providers (CARTO Dark Matter primary, OSM fallback)
-            val urls = listOf(
-                "https://basemaps.cartocdn.com/dark_all/$z/$x/$y.png",
-                "https://tile.openstreetmap.org/$z/$x/$y.png"
-            )
-            for (urlStr in urls) {
-                val bytes = downloadTileBytes(urlStr)
+            // 2. Network, best source first
+            for (src in sources) {
+                val bytes = downloadTileBytes(src.url)
                 if (bytes != null && bytes.size > 100) {
                     val bmp = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
                     if (bmp != null) {
                         runCatching {
-                            if (!cacheDir.exists()) cacheDir.mkdirs()
-                            diskFile.writeBytes(bytes)
+                            val f = diskFile(src.id)
+                            f.parentFile?.mkdirs()
+                            f.writeBytes(bytes)
                         }
-                        memoryCache.put(key, bmp)
+                        memoryCache.put(memKey, bmp)
                         return@withContext bmp
                     }
                 }
@@ -299,6 +314,8 @@ fun JourneyRouteMapView(
 
     val loadedTiles = remember { mutableStateMapOf<String, Bitmap>() }
     val attemptedTiles = remember { mutableStateMapOf<String, Int>() }
+    var cartoKey by remember { mutableStateOf(SlippyTileCache.cartoKey(context)) }
+    var showKeyDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -623,11 +640,79 @@ fun JourneyRouteMapView(
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
             }
+            MapControlButton(
+                onClick = { showKeyDialog = true },
+                contentDescription = "CARTO map key",
+                highlighted = cartoKey.isNotBlank(),
+                testTag = "map_carto_key_button"
+            ) {
+                Text("KEY", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (cartoKey.isNotBlank()) colors.ledGreen else colors.ledAmber)
+            }
+        }
+
+        if (cartoKey.isBlank()) {
+            Text(
+                text = "DARK MAP NEEDS A FREE CARTO KEY • TAP HERE",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = colors.ledAmber,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .background(colors.background.copy(alpha = 0.88f), RoundedCornerShape(4.dp))
+                    .border(1.dp, colors.ledAmber, RoundedCornerShape(4.dp))
+                    .clickable { showKeyDialog = true }
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                    .testTag("map_carto_key_hint")
+            )
+        }
+
+        if (showKeyDialog) {
+            var draft by remember { mutableStateOf(cartoKey) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showKeyDialog = false },
+                title = { Text("CARTO MAP KEY") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CARTO now watermarks its dark map unless you use a free key (no account, emailed to you). " +
+                            "Paste the key or the whole tile link from the email. It stays on this phone only.")
+                        androidx.compose.material3.OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            singleLine = true,
+                            label = { Text("CARTO key") },
+                            modifier = Modifier.testTag("map_carto_key_field")
+                        )
+                        androidx.compose.material3.TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(com.kitt.hud.engine.map.MapTileSources.KEY_SIGNUP_URL))
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }) { Text("GET A FREE KEY (carto.com/basemaps/apikey)") }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        SlippyTileCache.saveCartoKey(context, draft)
+                        cartoKey = SlippyTileCache.cartoKey(context)
+                        loadedTiles.clear(); attemptedTiles.clear()
+                        tilesLoadedCount = 0; tilesFailedCount = 0
+                        reloadNonce++
+                        showKeyDialog = false
+                    }) { Text("SAVE") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showKeyDialog = false }) { Text("CANCEL") }
+                }
+            )
         }
 
         // Bottom-right mandatory OpenStreetMap / CARTO attribution
         Text(
-            text = "© OpenStreetMap contributors • © CARTO",
+            text = if (cartoKey.isNotBlank()) "© OpenStreetMap contributors • © CARTO" else "© OpenStreetMap contributors",
             style = MaterialTheme.typography.labelSmall,
             color = colors.textMuted,
             modifier = Modifier
