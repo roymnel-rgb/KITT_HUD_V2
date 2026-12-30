@@ -474,27 +474,27 @@ fun NavigationScreen(
                 Text(
                     text = session.destination?.name ?: "Search here",
                     color = if (session.destination != null) Color.White else Color(0xFF93A1AE),
-                    fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 10.dp)
                 )
             }
 
             val arLabel = when {
                 !hasCamera -> "NO CAMERA"
-                dashcamOn && !useArCore -> "SENSOR AR (DASHCAM ACTIVE)"
+                dashcamOn && !useArCore -> "SENSOR AR · CAM"
                 useArCore && arDecision.source == ArSource.GEOSPATIAL -> arResult.status
-                useArCore -> "SENSOR AR · ${arDecision.reason}"
+                useArCore -> "SENSOR AR"
                 preferArCore && (arAvailability == "SUPPORTED_NOT_INSTALLED" || arAvailability == "SUPPORTED_APK_TOO_OLD") ->
-                    "SENSOR AR · TAP TO INSTALL GOOGLE AR"
-                preferArCore && arAvailability.startsWith("UNSUPPORTED") -> "SENSOR AR (PHONE NOT ARCORE-CAPABLE)"
-                preferArCore && !arCoreUsable -> "SENSOR AR (CHECKING ARCORE…)"
-                preferArCore && arCoreBroken -> "SENSOR AR (ARCORE FAILED)"
+                    "INSTALL GOOGLE AR"
+                preferArCore && arAvailability.startsWith("UNSUPPORTED") -> "SENSOR AR"
+                preferArCore && !arCoreUsable -> "SENSOR AR"
+                preferArCore && arCoreBroken -> "SENSOR AR"
                 else -> "SENSOR AR"
             }
             Text(
                 text = arLabel,
                 color = if (useArCore && arDecision.source == ArSource.GEOSPATIAL && arResult.trackingGood) Color(0xFF3DFF8A) else Color(0xFFFFC857),
-                fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .background(NavPanel, RoundedCornerShape(10.dp))
                     .clickable {
@@ -551,7 +551,7 @@ fun NavigationScreen(
                             )
                             Text(
                                 NavStateMapper.distanceText(route.lengthM, settings.speedUnit == SpeedUnit.KMH) + " · " + route.destinationName,
-                                color = Color(0xFF93A1AE), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                color = Color(0xFF93A1AE), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
                         PillButton("CANCEL", Color(0xFF1A2430), Color.White, "nav_cancel") { onStopNavigation() }
@@ -653,7 +653,7 @@ fun NavigationScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Filled.Map, contentDescription = null, tint = NavCyan, modifier = Modifier.size(18.dp))
-                        Text("TRIP SAVED · VIEW ROUTE MAP", color = NavCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        Text("TRIP SAVED · VIEW ROUTE MAP", color = NavCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             modifier = Modifier.padding(start = 8.dp))
                     }
                 }
@@ -734,7 +734,7 @@ fun NavigationScreen(
 @Composable
 private fun StatusChip(text: String, color: Color = NavCyan) {
     Text(
-        text, color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+        text, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp,
         modifier = Modifier.background(NavPanel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp)
     )
 }
@@ -766,6 +766,6 @@ private fun CircleControl(
                 .border(1.dp, Color(0xFF3A4654), androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center
         ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(30.dp)) }
-        Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
     }
 }
