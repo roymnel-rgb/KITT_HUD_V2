@@ -501,7 +501,7 @@ private class GeospatialRenderer(
         val vFull = (1.0 - ndcY) / 2.0
         val u = (uFull - w.u0) / w.width
         val v = (vFull - w.v0) / w.height
-        if (u < -0.3 || u > 1.3 || v < -0.3 || v > 1.3) return null
+        if (u < -0.7 || u > 1.7 || v < -0.7 || v > 1.7) return null // wide: canvas clips near paint
         // Returned as 0..1 fractions; the Compose overlay scales to pixels.
         return u.toFloat() to v.toFloat()
     }

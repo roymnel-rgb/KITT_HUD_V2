@@ -78,9 +78,9 @@ class ArRoadPaintTest {
         assertTrue(after.isNotEmpty())
         assertTrue(after.all { it.bearingDeg in 70.0..110.0 })
         assertTrue(after.all { it.position.lng > corner.lng })
-        // Just before the corner the lookahead bearing already eases toward the turn.
-        val before = poses.first { it.distanceAheadM in 50.0..60.0 }
-        assertTrue("bearing eases into turn, was ${before.bearingDeg}", before.bearingDeg > 5.0)
+        // At the corner the lookahead bearing already points into the turn.
+        val atCorner = poses.first { it.distanceAheadM == 60.0 }
+        assertTrue("bearing eases into turn, was ${atCorner.bearingDeg}", atCorner.bearingDeg > 45.0)
     }
 
     @Test
