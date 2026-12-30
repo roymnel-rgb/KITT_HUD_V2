@@ -483,7 +483,7 @@ fun PorscheAnalogueCluster(
                 Text(
                     text = text,
                     color = if (available) PorscheClusterColors.WarmHighlight else PorscheClusterColors.MutedLabel,
-                    fontSize = with(density) { (11f * s).toSp() },
+                    fontSize = with(density) { (8.2f * s).toSp() },
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
