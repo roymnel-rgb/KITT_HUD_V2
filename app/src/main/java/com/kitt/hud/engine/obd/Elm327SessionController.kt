@@ -140,13 +140,13 @@ class AdaptivePidScheduler(
         fun isAllowed(pid: String): Boolean = supportedPids.isEmpty() || pid in supportedPids
 
         // Warm-up order covers all DRIVE instruments (Digital 6 + Porsche Oil Temp 015C + Boost MAP/BARO)
-        val initialAux = listOf("0105", "012F", "010F", "015C", "0142", "010B", "0133", "0104")
+        val initialAux = listOf("0105", "012F", "010F", "015C", "0142", "010B", "0133", "0104", "01A4")
         initialAux.filter(::isAllowed).forEach { warmupQueue.addLast(it) }
         if (!isAllowed("0142")) {
             warmupQueue.addLast("ATRV")
         }
 
-        mediumQueue = listOf("010B", "0104").filter(::isAllowed)
+        mediumQueue = listOf("010B", "0104", "01A4").filter(::isAllowed)
         slowQueue = buildList {
             if (isAllowed("0105")) add("0105")
             if (isAllowed("012F")) add("012F")
@@ -313,6 +313,14 @@ object Elm327SessionController {
         if ("0140" in supported) {
             val r40 = transport.transact("0140", AT_CMD_TIMEOUT_MS)
             supported.addAll(ObdProtocolParser.parseSupportedPids(r40, "0140"))
+        }
+        // Keep walking the supported-PID chain so high PIDs such as 01A4 (transmission
+        // actual gear) are only polled when the vehicle actually advertises them.
+        for (bitmapPid in listOf("0160", "0180", "01A0")) {
+            if (bitmapPid in supported) {
+                val rBitmap = transport.transact(bitmapPid, AT_CMD_TIMEOUT_MS)
+                supported.addAll(ObdProtocolParser.parseSupportedPids(rBitmap, bitmapPid))
+            }
         }
 
         // Query active CAN/OBD protocol number for diagnostics (read-only ATDPN)
