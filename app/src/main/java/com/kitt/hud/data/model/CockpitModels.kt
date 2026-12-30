@@ -463,7 +463,11 @@ data class CockpitSettings(
     val dashcamSegmentMinutes: Int = 5,
     val dashcamWithTrip: Boolean = false,
     val arEngine: String = "ARCORE",
-    val gasPriceAlertPerGal: Double = 0.0
+    val gasPriceAlertPerGal: Double = 0.0,
+    /** User trim for OBD-II speed display only (1.0 = raw ECU). Dash speedometers
+     *  commonly over-read by design; this lets the driver match the dash honestly.
+     *  GPS speed is ground truth and is never calibrated. Range 0.90..1.10. */
+    val speedCalibrationFactor: Double = 1.0
 )
 
 data class DriveDisplayState(

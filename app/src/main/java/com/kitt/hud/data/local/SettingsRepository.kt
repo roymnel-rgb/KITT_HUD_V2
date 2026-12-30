@@ -55,6 +55,7 @@ class SettingsRepository(private val context: Context) {
         val DASHCAM_WITH_TRIP = booleanPreferencesKey("dashcam_with_trip")
         val AR_ENGINE = stringPreferencesKey("ar_engine")
         val GAS_PRICE_ALERT = doublePreferencesKey("gas_price_alert")
+        val SPEED_CALIBRATION = doublePreferencesKey("speed_calibration_factor")
         val LAST_OBD_ADDRESS = stringPreferencesKey("last_obd_address")
         val LAST_OBD_NAME = stringPreferencesKey("last_obd_name")
         val AUTO_TRIP_DETECTION = booleanPreferencesKey("auto_trip_detection")
@@ -106,6 +107,7 @@ class SettingsRepository(private val context: Context) {
             dashcamWithTrip = prefs[Keys.DASHCAM_WITH_TRIP] ?: defaults.dashcamWithTrip,
             arEngine = prefs[Keys.AR_ENGINE] ?: defaults.arEngine,
             gasPriceAlertPerGal = prefs[Keys.GAS_PRICE_ALERT] ?: defaults.gasPriceAlertPerGal,
+            speedCalibrationFactor = (prefs[Keys.SPEED_CALIBRATION] ?: defaults.speedCalibrationFactor).coerceIn(0.90, 1.10),
             lastObdAddress = prefs[Keys.LAST_OBD_ADDRESS] ?: defaults.lastObdAddress,
             lastObdName = prefs[Keys.LAST_OBD_NAME] ?: defaults.lastObdName,
             autoTripDetectionEnabled = prefs[Keys.AUTO_TRIP_DETECTION] ?: defaults.autoTripDetectionEnabled,
@@ -155,6 +157,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.DASHCAM_WITH_TRIP] = updated.dashcamWithTrip
             prefs[Keys.AR_ENGINE] = updated.arEngine
             prefs[Keys.GAS_PRICE_ALERT] = updated.gasPriceAlertPerGal.coerceAtLeast(0.0)
+            prefs[Keys.SPEED_CALIBRATION] = updated.speedCalibrationFactor.coerceIn(0.90, 1.10)
             prefs[Keys.LAST_OBD_ADDRESS] = updated.lastObdAddress
             prefs[Keys.LAST_OBD_NAME] = updated.lastObdName
             prefs[Keys.AUTO_TRIP_DETECTION] = updated.autoTripDetectionEnabled

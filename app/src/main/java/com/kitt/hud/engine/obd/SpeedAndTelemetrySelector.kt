@@ -40,6 +40,16 @@ object SpeedAndTelemetrySelector {
         if (unit == SpeedUnit.MPH) kmhToMph(kmh) else kmh
 
     /**
+     * Applies the user's speed calibration trim to a raw OBD-II km/h reading.
+     * PID 010D reports integer km/h (0.62 mph steps) and vehicle dash speedometers
+     * commonly over-read by design, so the raw ECU value can sit 1-2 mph below the
+     * dash at highway speed. Default factor 1.0 = raw ECU, no artificial offset.
+     * Only OBD speed is trimmed; GPS speed is ground truth and stays uncalibrated.
+     */
+    fun calibratedObdKmh(rawObdKmh: Double, calibrationFactor: Double): Double =
+        rawObdKmh * calibrationFactor.coerceIn(0.90, 1.10)
+
+    /**
      * Checks whether [sampleEpochMs] is within [maxAgeMs] of [nowMs].
      * Allows up to 2s of minor backward system-clock NTP adjustment so fresh OBD frames
      * are never falsely rejected as stale.
@@ -131,11 +141,18 @@ object SpeedAndTelemetrySelector {
             else -> Triple(null, SpeedSource.NONE, 0L)
         }
 
-        val exactUnitSpeed = rawKmh?.let { kmh ->
+        // Calibration trim applies to OBD-II speed only; GPS remains uncalibrated truth.
+        val displayKmh = if (source == SpeedSource.OBD_II) {
+            rawKmh?.let { calibratedObdKmh(it, settings.speedCalibrationFactor) }
+        } else {
+            rawKmh
+        }
+        val exactUnitSpeed = displayKmh?.let { kmh ->
             convertSpeed(kmh, settings.speedUnit).toFloat().coerceIn(0f, 999f)
         }
         val displaySpeed = exactUnitSpeed?.roundToInt()?.coerceIn(0, 999)
 
+        // Raw (uncalibrated) ECU vs GPS delta, so LINK diagnostics stay an honest cross-check.
         val deltaKmh = if (freshObdSpeed != null && freshGpsSpeed != null) {
             freshObdSpeed - freshGpsSpeed
         } else {

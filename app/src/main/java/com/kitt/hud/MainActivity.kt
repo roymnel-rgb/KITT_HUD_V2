@@ -301,6 +301,7 @@ fun KittCockpitRoot(
                 savedDeviceName = settings.lastObdName,
                 savedDeviceAddress = settings.lastObdAddress,
                 unit = settings.speedUnit,
+                speedCalibrationFactor = settings.speedCalibrationFactor,
                 onRefreshDevices = viewModel::onPermissionsUpdated,
                 onQuickConnect = viewModel::quickConnectObd,
                 onConnectDevice = viewModel::connectObdDevice,

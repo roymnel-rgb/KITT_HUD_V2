@@ -416,6 +416,19 @@ fun SettingsScreen(
                     value = settings.cropBottom, range = 0f..0.4f, enabled = !isVehicleMoving
                 ) { v -> onUpdateSettings { it.copy(cropBottom = v) } }
 
+                Text("SPEEDOMETER CALIBRATION (OBD-II)", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
+                SettingSlider(
+                    label = "SPEED TRIM VS CAR DASH",
+                    valueText = String.format(Locale.US, "%+.1f%%", (settings.speedCalibrationFactor - 1.0) * 100.0),
+                    value = ((settings.speedCalibrationFactor - 1.0) * 100.0).toFloat(),
+                    range = -10f..10f, enabled = !isVehicleMoving
+                ) { v -> onUpdateSettings { it.copy(speedCalibrationFactor = 1.0 + (Math.round(v * 2f) / 2.0) / 100.0) } }
+                Text(
+                    "0% = raw ECU speed. Dash speedometers often read 1-2 mph high by design; " +
+                        "if K.I.T.T. reads low vs the dash at a steady speed, add +2% to +4%. GPS speed is never trimmed.",
+                    style = MaterialTheme.typography.labelSmall, color = colors.textMuted
+                )
+
                 Text("FUEL", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
                 SettingSlider(
                     label = "GAS PRICE ALERT (BELOW)",

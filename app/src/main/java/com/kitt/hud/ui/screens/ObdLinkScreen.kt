@@ -73,6 +73,7 @@ fun ObdLinkScreen(
     savedDeviceName: String = "",
     savedDeviceAddress: String = "",
     unit: SpeedUnit,
+    speedCalibrationFactor: Double = 1.0,
     onRefreshDevices: () -> Unit,
     onQuickConnect: () -> Unit,
     onConnectDevice: (PairedObdDevice) -> Unit,
@@ -481,6 +482,12 @@ fun ObdLinkScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.labelAmber,
                             modifier = Modifier.testTag("diag_gps_speed")
+                        )
+                        Text(
+                            text = "TRIM: " + String.format(Locale.US, "%+.1f%%", (speedCalibrationFactor - 1.0) * 100.0),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                            modifier = Modifier.testTag("diag_speed_trim")
                         )
                         Text(
                             text = "Δ: $deltaStr",
