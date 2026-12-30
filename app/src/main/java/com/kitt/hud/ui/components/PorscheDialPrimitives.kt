@@ -119,10 +119,6 @@ private val CHROME_INNER: Array<Pair<Float, Color>> = arrayOf(
 private val BOLD_FACE: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
 private val SEMI_FACE: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
-/** Orbitron typeface for analogue dial numerals/labels, set by the cluster composable. */
-internal var orbitronTypeface: Typeface? = null
-internal var orbitronMediumTypeface: Typeface? = null
-
 private fun rad(deg: Float): Float = deg * (PI.toFloat() / 180f)
 
 private fun pointAt(c: Offset, r: Float, deg: Float): Offset {
@@ -134,7 +130,7 @@ private fun pointAt(c: Offset, r: Float, deg: Float): Offset {
 internal fun newClusterPaint(): Paint = Paint().apply {
     isAntiAlias = true
     textAlign = Paint.Align.CENTER
-    typeface = orbitronTypeface ?: BOLD_FACE
+    typeface = BOLD_FACE
 }
 
 internal fun DrawScope.drawLabel(
@@ -152,7 +148,7 @@ internal fun DrawScope.drawLabel(
     p.color = color.toArgb()
     p.textScaleX = scaleX
     p.textAlign = align
-    p.typeface = if (bold) (orbitronTypeface ?: BOLD_FACE) else (orbitronMediumTypeface ?: SEMI_FACE)
+    p.typeface = if (bold) BOLD_FACE else SEMI_FACE
     val fm = p.fontMetrics
     val baseline = y - (fm.ascent + fm.descent) / 2f
     drawContext.canvas.nativeCanvas.drawText(text, x, baseline, p)
@@ -236,7 +232,7 @@ internal fun DrawScope.drawNumerals(
         val a = rad(deg)
         p.textSize = size
         p.textScaleX = 1.15f
-        p.typeface = orbitronTypeface ?: BOLD_FACE
+        p.typeface = BOLD_FACE
         val w = p.measureText(label)
         val h = size * 0.72f
         val r = rOuter - (w / 2f) * abs(cos(a)) - (h / 2f) * abs(sin(a))
@@ -349,7 +345,7 @@ internal fun DrawScope.drawMainDial(
     val sweep = PorscheLayout.MAIN_SWEEP_DEG
     drawTicks(c, start, sweep, majorSteps, minorPer, fr * 0.745f, fr * 0.80f, fr * 0.865f, hotFrom, 2.6f, 1.15f)
     drawNumerals(p, c, start, sweep, labels, fr * 0.705f, numeralSize, hotFrom)
-    drawLabel(p, caption, c.x, c.y + fr * 0.69f, 7.6f, PorscheClusterColors.CaptionIvory, scaleX = 1.1f)
+    drawLabel(p, caption, c.x, c.y + fr * 0.69f, 5.6f, PorscheClusterColors.CaptionIvory, scaleX = 1.1f)
     drawMainNeedle(
         c, start + sweep * (if (available) fraction else 0f),
         tip = fr * 0.86f, hubR = fr * 0.145f, tail = fr * 0.24f, available = available
@@ -391,13 +387,13 @@ internal fun DrawScope.drawSideDial(
             val a = rad(a0 + span * i / 6f)
             if (k < labels.size) {
                 drawLabel(
-                    p, labels[k], pivot.x + 55f * cos(a), pivot.y + 53f * sin(a), 8.6f,
+                    p, labels[k], pivot.x + 55f * cos(a), pivot.y + 53f * sin(a), 6.2f,
                     PorscheClusterColors.WarmNumerals, scaleX = 1.05f
                 )
             }
         }
         drawLabel(
-            p, caption, pivot.x + (if (isLeft) 30f else -30f), pivot.y + 8f, 7.2f,
+            p, caption, pivot.x + (if (isLeft) 30f else -30f), pivot.y + 8f, 5.2f,
             PorscheClusterColors.CaptionIvory, scaleX = 1.05f
         )
         drawMiniNeedle(pivot, a0 + span * (if (available) fraction else 0f), len = 44f, hubR = 8.5f, tail = 12f, available = available)
@@ -422,8 +418,8 @@ internal fun DrawScope.drawMiniGauge(
             strokeWidth = if (major) 2.1f else 1.2f
         )
     }
-    drawLabel(p, minLabel, pivot.x - 21f, pivot.y - 9.5f, 7.4f, PorscheClusterColors.WarmNumerals, scaleX = 1.05f)
-    drawLabel(p, maxLabel, pivot.x + 21f, pivot.y - 9.5f, 7.4f, PorscheClusterColors.WarmNumerals, scaleX = 1.05f)
+    drawLabel(p, minLabel, pivot.x - 21f, pivot.y - 9.5f, 5.4f, PorscheClusterColors.WarmNumerals, scaleX = 1.05f)
+    drawLabel(p, maxLabel, pivot.x + 21f, pivot.y - 9.5f, 5.4f, PorscheClusterColors.WarmNumerals, scaleX = 1.05f)
     drawMiniNeedle(pivot, 224f + 93f * (fraction ?: 0f), len = 30f, hubR = 7.6f, tail = 12f, available = fraction != null)
     icon()
 }
