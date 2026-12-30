@@ -112,7 +112,7 @@ fun KittUniversalMenuOverlay(
             ) {
                 Column {
                     Text(
-                        text = "K.I.T.T. HUD 7",
+                        text = "K.I.T.T. HUD V6",
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.ledRed
                     )
