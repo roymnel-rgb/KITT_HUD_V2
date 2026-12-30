@@ -128,9 +128,9 @@ fun ObdLinkScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(16.dp)
+            .padding(12.dp)
             .testTag("obd_link_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Header
         Row(
@@ -151,7 +151,7 @@ fun ObdLinkScreen(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (hasBtPermission && !isLinkActive && quickConnectTargetLabel != null) {
@@ -237,7 +237,7 @@ fun ObdLinkScreen(
                     .fillMaxHeight()
                     .background(colors.panelSurface, RoundedCornerShape(10.dp))
                     .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
-                    .padding(16.dp)
+                    .padding(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -282,7 +282,7 @@ fun ObdLinkScreen(
                     )
                 } else {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(pairedDevices, key = { it.address }) { device ->
@@ -342,10 +342,10 @@ fun ObdLinkScreen(
                     .fillMaxHeight()
                     .background(colors.panelSurface, RoundedCornerShape(10.dp))
                     .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
-                    .padding(16.dp)
+                    .padding(12.dp)
                     .verticalScroll(rememberScrollState())
                     .testTag("obd_diagnostics_panel"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -490,7 +490,7 @@ fun ObdLinkScreen(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
