@@ -21,14 +21,6 @@ val ShareTechMonoFontFamily = FontFamily(
     Font(R.font.share_tech_mono, FontWeight.Bold)
 )
 
-/** Orbitron (SIL OFL 1.1, docs/ORBITRON-OFL.txt) — analogue dial numerals/labels. */
-val OrbitronFontFamily = FontFamily(
-    Font(R.font.orbitron_medium, FontWeight.Medium),
-    Font(R.font.orbitron_bold, FontWeight.Bold),
-    Font(R.font.orbitron_black, FontWeight.ExtraBold),
-    Font(R.font.orbitron_black, FontWeight.Black)
-)
-
 val KittTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = ChakraPetchFontFamily,
