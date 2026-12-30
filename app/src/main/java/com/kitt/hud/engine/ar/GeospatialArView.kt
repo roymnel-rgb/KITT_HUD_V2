@@ -24,8 +24,8 @@ import com.google.ar.core.Config
 import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
-import com.kitt.hud.engine.route.ArChevronShape
-import com.kitt.hud.engine.route.ArChevronScreen
+import com.kitt.hud.engine.route.ArMarkerScreen
+import com.kitt.hud.engine.route.ArRoadPaint
 import com.kitt.hud.engine.route.ArRoutePlanner
 import com.kitt.hud.engine.route.ViewWindow
 import java.nio.ByteBuffer
@@ -37,7 +37,7 @@ import javax.microedition.khronos.opengles.GL10
 
 /** What the ARCore Geospatial session reports each frame. */
 data class ArCoreFrameResult(
-    val chevrons: List<ArChevronScreen> = emptyList(),
+    val markers: List<ArMarkerScreen> = emptyList(),
     val trackingGood: Boolean = false,
     val status: String = "STARTING AR",
     val horizontalAccuracyM: Double? = null,
@@ -343,9 +343,9 @@ private class GeospatialRenderer(
         if (pose != null) maybeCheckVps(s, pose.latitude, pose.longitude)
 
         var hint: String? = null
-        fun result(status: String, chevrons: List<ArChevronScreen> = emptyList(), good: Boolean = false) =
+        fun result(status: String, markers: List<ArMarkerScreen> = emptyList(), good: Boolean = false) =
             ArCoreFrameResult(
-                chevrons = chevrons,
+                markers = markers,
                 trackingGood = good,
                 status = status,
                 horizontalAccuracyM = pose?.horizontalAccuracy,
@@ -403,27 +403,56 @@ private class GeospatialRenderer(
         camera.getProjectionMatrix(proj, 0, 0.1f, 200f)
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
         val w = window
-        val chevrons = ArrayList<ArChevronScreen>(anchors.size)
-        for ((anchor, target) in anchors) {
-            if (anchor.trackingState != TrackingState.TRACKING) continue
+        val markers = ArrayList<ArMarkerScreen>(anchors.size)
+        // Project a ground polygon (east/north metre offsets) around one anchor; empty if any
+        // vertex is behind the camera. Anchor local frame is East-Up-South, so north is -Z.
+        fun projectOffsets(anchor: Anchor, offsets: List<Pair<Double, Double>>): List<Pair<Float, Float>> {
             val ap = anchor.pose
-            val pts = ArrayList<Pair<Float, Float>>(6)
-            var ok = true
-            for ((east, north) in ArChevronShape.offsetsEastNorth(target.bearingDeg)) {
-                // Anchor local frame is East-Up-South, so north is -Z.
+            val pts = ArrayList<Pair<Float, Float>>(offsets.size)
+            for ((east, north) in offsets) {
                 val world = ap.transformPoint(floatArrayOf(east.toFloat(), 0f, (-north).toFloat()))
-                val p = projectToView(world, w)
-                if (p == null) { ok = false; break }
-                pts.add(p)
+                pts.add(projectToView(world, w) ?: return emptyList())
             }
-            if (ok) chevrons.add(ArChevronScreen(pts, target.distanceAheadM))
+            return pts
         }
-        if (chevrons.isEmpty()) hint = offscreenHint(anchors)
+        for (i in anchors.indices) {
+            val (anchor, target) = anchors[i]
+            if (anchor.trackingState != TrackingState.TRACKING) continue
+            val chevron = run {
+                val ap = anchor.pose
+                val pts = ArrayList<Pair<Float, Float>>(6)
+                var ok = true
+                for ((east, north, up) in ArRoadPaint.chevronBillboard(target.bearingDeg)) {
+                    val world = ap.transformPoint(floatArrayOf(east.toFloat(), up.toFloat(), (-north).toFloat()))
+                    val pt = projectToView(world, w)
+                    if (pt == null) { ok = false; break }
+                    pts.add(pt)
+                }
+                if (ok) pts else emptyList()
+            }
+            val nearEdge = projectOffsets(
+                anchor, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), target.bearingDeg)
+            )
+            val far = anchors.getOrNull(i + 1)
+            val ribbon = if (far != null && far.first.trackingState == TrackingState.TRACKING && nearEdge.size == 2) {
+                val farEdge = projectOffsets(
+                    far.first, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), far.second.bearingDeg)
+                )
+                if (farEdge.size == 2) listOf(nearEdge[0], nearEdge[1], farEdge[1], farEdge[0]) else emptyList()
+            } else emptyList()
+            val triangle = if (i % 2 == 0) {
+                projectOffsets(anchor, ArRoadPaint.toEastNorth(ArRoadPaint.triangleOffsets(), target.bearingDeg))
+            } else emptyList()
+            if (chevron.isNotEmpty() || ribbon.isNotEmpty()) {
+                markers.add(ArMarkerScreen(chevron, ribbon, triangle, target.distanceAheadM))
+            }
+        }
+        if (markers.isEmpty()) hint = offscreenHint(anchors)
         val locked = pose.headingAccuracy < 25.0 && pose.horizontalAccuracy < 10.0
         emit(
             result(
                 status = if (locked) "AR GEOSPATIAL LOCKED" else "AR GEOSPATIAL REFINING",
-                chevrons = chevrons,
+                markers = markers,
                 good = pose.horizontalAccuracy < 15.0
             )
         )

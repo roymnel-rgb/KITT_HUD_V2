@@ -43,6 +43,20 @@ class ArFallbackPolicyTest {
     @Test fun poorAccuracyFallsBackAndRecovers() {
         assertEquals(ArSource.SENSOR_FALLBACK, d(h = 60.0).source)
         assertEquals(ArSource.SENSOR_FALLBACK, d(hd = 90.0).source)
-        assertEquals(ArSource.GEOSPATIAL, d(h = 24.0, hd = 39.0).source)
+        // 24 m / 39 deg used to count as "locked" and could paint the trail off-screen.
+        assertEquals(ArSource.SENSOR_FALLBACK, d(h = 24.0, hd = 39.0).source)
+        assertEquals(ArSource.GEOSPATIAL, d(h = 14.0, hd = 19.0).source)
+    }
+
+    @Test fun hysteresisKeepsGeospatialThroughAccuracyFlutter() {
+        val prev = ArSource.GEOSPATIAL
+        // Inside exit thresholds: stay, so arrows do not jump between sources.
+        assertEquals(ArSource.GEOSPATIAL,
+            ArFallbackPolicy.decide(true, "ENABLED", true, 20.0, 28.0, 1000, prev).source)
+        // Beyond exit thresholds: fall back.
+        assertEquals(ArSource.SENSOR_FALLBACK,
+            ArFallbackPolicy.decide(true, "ENABLED", true, 30.0, 28.0, 1000, prev).source)
+        assertEquals(ArSource.SENSOR_FALLBACK,
+            ArFallbackPolicy.decide(true, "ENABLED", true, 20.0, 35.0, 1000, prev).source)
     }
 }

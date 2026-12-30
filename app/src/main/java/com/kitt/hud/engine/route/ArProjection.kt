@@ -75,7 +75,10 @@ class ArProjector(
         val vFull = 0.5 - (yc / zc) / (2 * tan(Math.toRadians(vFovDeg / 2)))
         val u = (uFull - window.u0) / window.width
         val v = (vFull - window.v0) / window.height
-        if (u < -0.15 || u > 1.15 || v < -0.15 || v > 1.15) return null
+        // Wide bounds: near road paint legitimately extends past the frame edges and the
+        // canvas clips it. Tight bounds made whole chevrons/ribbon segments vanish as soon
+        // as one vertex left the frame, which looked like the overlay drifting away.
+        if (u < -0.7 || u > 1.7 || v < -0.7 || v > 1.7) return null
 
         val scale = ((1.0 / window.width) * (12.0 / (dist + 12.0)) * 3.0).toFloat().coerceIn(0.15f, 1.5f)
         return ArScreenPoint((u * viewWidthPx).toFloat(), (v * viewHeightPx).toFloat(), dist, scale)
@@ -99,7 +102,19 @@ object ArRoutePlanner {
         return out
     }
 
-    /** Position and local bearing at [distanceM] along the route. */
+    private fun rawPointAt(route: Route, distanceM: Double): LatLng? {
+        val c = route.cumulativeM
+        if (c.size < 2 || distanceM < 0 || distanceM > c.last()) return null
+        var i = 0
+        while (i < c.size - 2 && c[i + 1] < distanceM) i++
+        val segLen = c[i + 1] - c[i]
+        val t = if (segLen <= 1e-6) 0.0 else (distanceM - c[i]) / segLen
+        val a = route.shape[i]
+        val b = route.shape[i + 1]
+        return LatLng(a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t)
+    }
+
+    /** Position and local (lookahead-smoothed) bearing at [distanceM] along the route. */
     fun pointAt(route: Route, distanceM: Double): Pair<LatLng, Double>? {
         val c = route.cumulativeM
         if (c.size < 2 || distanceM < 0 || distanceM > c.last()) return null
@@ -110,7 +125,12 @@ object ArRoutePlanner {
         val a = route.shape[i]
         val b = route.shape[i + 1]
         val p = LatLng(a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t)
-        return p to GeoMath.bearingDeg(a, b)
+        // Lookahead bearing (toward a point 4 m further along the route) so chevron/ribbon
+        // orientation eases through bends instead of snapping at each polyline vertex.
+        val aheadDist = (distanceM + 4.0).coerceAtMost(c.last())
+        val ahead = if (aheadDist > distanceM + 0.5) rawPointAt(route, aheadDist) else null
+        val bearing = if (ahead != null) GeoMath.bearingDeg(p, ahead) else GeoMath.bearingDeg(a, b)
+        return p to bearing
     }
 }
 
@@ -137,3 +157,61 @@ object ArChevronShape {
 
 /** A chevron ready to draw: outline in screen pixels plus how far away it is. */
 data class ArChevronScreen(val outline: List<Pair<Float, Float>>, val distanceM: Double)
+
+/**
+ * Reference-look road paint geometry, in metres in the local (forward, right) frame.
+ * A wide royal-blue lane ribbon centred on the route, lighter direction triangles embedded
+ * in it, and bold cyan chevrons running along its left edge (the "avoid" side in Roy's
+ * reference image). All shapes are ground-plane polygons projected like the chevrons, so
+ * perspective, curve-following and distance fade come from the projection itself.
+ */
+object ArRoadPaint {
+    /** Half-width of the blue lane ribbon: a ~3.4 m lane. */
+    const val RIBBON_HALF_WIDTH_M = 1.7
+    /** Chevron centres sit this far left of the route centreline. */
+    const val CHEVRON_LEFT_OFFSET_M = 2.9
+
+    /** Ribbon edge corners at one route pose: (left, right). A segment joins two poses' edges. */
+    fun ribbonEdgeOffsets(): List<Pair<Double, Double>> = listOf(
+        0.0 to -RIBBON_HALF_WIDTH_M,
+        0.0 to RIBBON_HALF_WIDTH_M
+    )
+
+    /** Embedded direction triangle: tip forward, wide base behind, centred in the ribbon. */
+    fun triangleOffsets(): List<Pair<Double, Double>> = listOf(
+        2.6 to 0.0, -0.6 to 1.05, -0.6 to -1.05
+    )
+
+    /**
+     * Bold chevron as an upright billboard (east, north, height) metres, shifted to the
+     * ribbon's left edge. The reference chevrons stand upright; ground-flat chevrons render
+     * as thin slivers from dash height, which is why the old overlay looked weak.
+     */
+    fun chevronBillboard(bearingDeg: Double): List<Triple<Double, Double, Double>> {
+        // (right, up) outline: tip at top, wings low, notch in the middle.
+        val local = listOf(
+            0.0 to 1.55, 1.55 to 0.15, 0.88 to 0.15,
+            0.0 to 0.78, -0.88 to 0.15, -1.55 to 0.15
+        )
+        return local.map { (right, up) ->
+            val (e, n) = toEastNorth(listOf(0.0 to (right - CHEVRON_LEFT_OFFSET_M)), bearingDeg).first()
+            Triple(e, n, up)
+        }
+    }
+
+    /** Rotate (forward, right) metre offsets to east/north for a route bearing. */
+    fun toEastNorth(offsets: List<Pair<Double, Double>>, bearingDeg: Double): List<Pair<Double, Double>> {
+        val b = Math.toRadians(bearingDeg)
+        return offsets.map { (fwd, right) ->
+            (fwd * sin(b) + right * cos(b)) to (fwd * cos(b) - right * sin(b))
+        }
+    }
+}
+
+/** One projected road-paint marker: chevron + ribbon segment + optional embedded triangle. */
+data class ArMarkerScreen(
+    val chevron: List<Pair<Float, Float>>,
+    val ribbon: List<Pair<Float, Float>>,
+    val triangle: List<Pair<Float, Float>>,
+    val distanceM: Double
+)

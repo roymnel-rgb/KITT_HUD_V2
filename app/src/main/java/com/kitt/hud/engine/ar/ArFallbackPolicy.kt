@@ -11,8 +11,13 @@ data class ArDecision(val source: ArSource, val reason: String)
  */
 object ArFallbackPolicy {
     const val ACQUIRE_TIMEOUT_MS = 20_000L
-    const val MAX_HORIZONTAL_ACCURACY_M = 25.0
-    const val MAX_HEADING_ACCURACY_DEG = 40.0
+    // Enter geospatial only on a good lock: at 40 deg heading error the whole trail can sit
+    // off-screen, which read as "drift". Exit thresholds are looser (hysteresis) so accuracy
+    // flutter near the boundary does not flip sources frame to frame and make arrows jump.
+    const val MAX_HORIZONTAL_ACCURACY_M = 15.0
+    const val MAX_HEADING_ACCURACY_DEG = 20.0
+    const val EXIT_HORIZONTAL_ACCURACY_M = 22.0
+    const val EXIT_HEADING_ACCURACY_DEG = 30.0
 
     fun decide(
         locationGranted: Boolean,
@@ -20,7 +25,8 @@ object ArFallbackPolicy {
         earthTracking: Boolean,
         horizontalAccuracyM: Double?,
         headingAccuracyDeg: Double?,
-        elapsedMs: Long
+        elapsedMs: Long,
+        previous: ArSource? = null
     ): ArDecision {
         if (!locationGranted) return fallback("LOCATION PERMISSION NEEDED FOR GEOSPATIAL")
         when (earthState) {
@@ -32,7 +38,9 @@ object ArFallbackPolicy {
             else -> return fallback("GEOSPATIAL ERROR: $earthState")
         }
         if (earthTracking && horizontalAccuracyM != null && headingAccuracyDeg != null) {
-            if (horizontalAccuracyM <= MAX_HORIZONTAL_ACCURACY_M && headingAccuracyDeg <= MAX_HEADING_ACCURACY_DEG) {
+            val hLimit = if (previous == ArSource.GEOSPATIAL) EXIT_HORIZONTAL_ACCURACY_M else MAX_HORIZONTAL_ACCURACY_M
+            val hdLimit = if (previous == ArSource.GEOSPATIAL) EXIT_HEADING_ACCURACY_DEG else MAX_HEADING_ACCURACY_DEG
+            if (horizontalAccuracyM <= hLimit && headingAccuracyDeg <= hdLimit) {
                 return ArDecision(ArSource.GEOSPATIAL, "GEOSPATIAL LOCKED")
             }
             return fallback("GEOSPATIAL ACCURACY LOW")

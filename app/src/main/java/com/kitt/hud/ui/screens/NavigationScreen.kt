@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,7 @@ import com.kitt.hud.engine.ar.ArCoreSupport
 import com.kitt.hud.engine.ar.DevicePose
 import com.kitt.hud.engine.ar.DevicePoseSensor
 import com.kitt.hud.engine.ar.GeospatialArView
+import com.kitt.hud.engine.ar.SensorHeadingCorrector
 import com.kitt.hud.engine.route.ArRoutePlanner
 import com.kitt.hud.engine.route.LatLng
 import com.kitt.hud.engine.route.NavSession
@@ -93,7 +95,9 @@ import com.kitt.hud.engine.search.PlaceHistory
 import com.kitt.hud.engine.search.PlaceSearchRepository
 import com.kitt.hud.engine.vision.CameraCoordinateMapper
 import com.kitt.hud.engine.vision.CameraCropConfig
-import com.kitt.hud.ui.components.ArChevronCanvas
+import com.kitt.hud.ui.components.ArManeuverBadge
+import com.kitt.hud.ui.components.ArMarkerCanvas
+import com.kitt.hud.ui.components.ArReferenceCards
 import com.kitt.hud.ui.components.ArHudStrip
 import com.kitt.hud.ui.components.NavSearchPanel
 import com.kitt.hud.ui.components.SensorArOverlay
@@ -307,14 +311,17 @@ fun NavigationScreen(
         while (useArCore) { nowMs = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
     }
     // Geospatial drives the arrows only while authorised, tracking and accurate; otherwise GPS+compass+pitch.
+    val prevArSource = remember { mutableStateOf<ArSource?>(null) }
     val arDecision = ArFallbackPolicy.decide(
         locationGranted = hasLocation,
         earthState = arResult.earthState,
         earthTracking = arResult.earthTracking,
         horizontalAccuracyM = arResult.horizontalAccuracyM,
         headingAccuracyDeg = arResult.headingAccuracyDeg,
-        elapsedMs = nowMs - arStartMs
+        elapsedMs = nowMs - arStartMs,
+        previous = prevArSource.value
     )
+    SideEffect { prevArSource.value = arDecision.source }
 
     val window = remember(settings.cameraZoom, settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom) {
         ViewWindow.from(settings.cameraZoom, settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom)
@@ -343,12 +350,33 @@ fun NavigationScreen(
     val showRoute = route != null && session.status in setOf(NavStatus.PREVIEW, NavStatus.NAVIGATING, NavStatus.REROUTING, NavStatus.ARRIVED)
     val progressM = session.progress?.progressM ?: 0.0
     val camPos = session.progress?.snapped ?: gpsLatLng
+    // Sensor-AR heading correction: learn mount/magnetic offset vs GPS course on straights,
+    // freeze it through turns. (ARCore mode has its own corrector inside the session.)
+    val headingCorrector = remember { SensorHeadingCorrector() }
+    var headingCorrectionDeg by remember { mutableStateOf(0.0) }
+    LaunchedEffect(gpsState.lastFixEpochMs) {
+        headingCorrector.add(
+            deviceHeadingDeg = poseState.value?.headingDeg,
+            gpsBearingDeg = gpsState.bearingDeg?.toDouble(),
+            speedMps = gpsState.speedKmh?.let { it / 3.6 }
+        )
+        headingCorrectionDeg = headingCorrector.correctionDeg
+    }
+    // GPS fixes lag the car, worst in turns: extrapolate the sensor camera a touch forward.
+    val sensorCamPos = run {
+        val base = camPos
+        val speedMps = gpsState.speedKmh?.let { it / 3.6 } ?: 0.0
+        val bearing = gpsState.bearingDeg?.toDouble()
+        if (base != null && bearing != null && speedMps > 3.0) {
+            com.kitt.hud.engine.route.GeoMath.destination(base, bearing, (speedMps * 0.6).coerceAtMost(8.0))
+        } else base
+    }
     // Sensor mode re-plans every metre; ARCore mode only when the window moves 4 m (anchors are costly).
     val sensorTargets = remember(route, progressM.roundToInt(), showRoute) {
-        if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, progressM, 6.0, 75.0, 8.0) else emptyList()
+        if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, progressM, 5.0, 80.0, 8.0) else emptyList()
     }
     val arCoreTargets = remember(route, floor(progressM / 4.0), showRoute) {
-        if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, floor(progressM / 4.0) * 4.0, 7.0, 70.0, 12.0) else emptyList()
+        if (showRoute && route != null) ArRoutePlanner.chevronsAhead(route, floor(progressM / 4.0) * 4.0, 5.0, 75.0, 10.0) else emptyList()
     }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black).testTag("navigation_screen")) {
@@ -382,9 +410,9 @@ fun NavigationScreen(
                 gpsSpeedMps = gpsState.speedKmh?.let { it / 3.6 }
             )
             if (arDecision.source == ArSource.GEOSPATIAL) {
-                ArChevronCanvas(arResult.chevrons)
+                ArMarkerCanvas(arResult.markers)
             } else {
-                SensorArOverlay(poseState, camPos, sensorTargets, window)
+                SensorArOverlay(poseState, sensorCamPos, sensorTargets, window, headingCorrectionDeg)
             }
         } else {
             val cropConfig = remember(settings.cropLeft, settings.cropRight, settings.cropTop, settings.cropBottom, settings.cameraZoom) {
@@ -417,7 +445,7 @@ fun NavigationScreen(
                         translationX = tf.translationX; translationY = tf.translationY
                     }
                 )
-                SensorArOverlay(poseState, camPos, sensorTargets, window)
+                SensorArOverlay(poseState, sensorCamPos, sensorTargets, window, headingCorrectionDeg)
             }
         }
 
@@ -479,6 +507,18 @@ fun NavigationScreen(
             )
         }
 
+        // 2a) Reference-look HUD: destination/maneuver cards top-left, maneuver badge top-right.
+        if (showRoute) {
+            ArReferenceCards(
+                navState = navState,
+                modifier = Modifier.align(Alignment.TopStart).padding(top = 76.dp, start = 12.dp)
+            )
+            ArManeuverBadge(
+                navState = navState,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 12.dp)
+            )
+        }
+
         // 3) Bottom area by trip state
         Column(
             Modifier.align(Alignment.BottomCenter).padding(12.dp),
@@ -536,7 +576,7 @@ fun NavigationScreen(
             ) {
                     val kmh = settings.speedUnit == SpeedUnit.KMH
                     val limit = session.speedLimitKmh?.let { if (kmh) it else (it * 0.621371).roundToInt() }
-                    if (useArCore && arDecision.source == ArSource.GEOSPATIAL && arResult.chevrons.isEmpty()) {
+                    if (useArCore && arDecision.source == ArSource.GEOSPATIAL && arResult.markers.isEmpty()) {
                         // Say why no arrows are drawn so the driver knows what to change.
                         val why = when {
                             arResult.targetCount == 0 -> "NO ROUTE LINE AHEAD TO DRAW"
@@ -664,7 +704,7 @@ fun NavigationScreen(
                     frames = arResult.frames,
                     targetCount = arResult.targetCount,
                     anchorsTracking = arResult.anchorsTracking,
-                    chevronsVisible = arResult.chevrons.size,
+                    chevronsVisible = arResult.markers.size,
                     headingCorrectionDeg = arResult.headingCorrectionDeg,
                     packageName = context.packageName,
                     registeredSha1 = SigningCheck.REGISTERED_SHA1,
