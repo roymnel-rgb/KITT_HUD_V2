@@ -80,6 +80,8 @@ object SpeedAndTelemetrySelector {
         val battVoltFresh = current.adapterBatteryVoltage != null && isSampleFresh(voltTs, nowMs, AUX_SLOW_FRESHNESS_MS)
         val loadFresh = current.engineLoadPct != null && isSampleFresh(loadTs, nowMs, AUX_FAST_FRESHNESS_MS)
         val throttleFresh = current.throttlePct != null && isSampleFresh(throttleTs, nowMs, AUX_FAST_FRESHNESS_MS)
+        val gearFresh = current.transmissionGear != null &&
+            isSampleFresh(current.lastGearUpdateMs, nowMs, AUX_FAST_FRESHNESS_MS)
 
         return current.copy(
             obdSpeedKmh = if (speedFresh) current.obdSpeedKmh else null,
@@ -93,7 +95,9 @@ object SpeedAndTelemetrySelector {
             controlModuleVoltage = if (ctrlVoltFresh) current.controlModuleVoltage else null,
             adapterBatteryVoltage = if (battVoltFresh) current.adapterBatteryVoltage else null,
             engineLoadPct = if (loadFresh) current.engineLoadPct else null,
-            throttlePct = if (throttleFresh) current.throttlePct else null
+            throttlePct = if (throttleFresh) current.throttlePct else null,
+            transmissionGear = if (gearFresh) current.transmissionGear else null,
+            transmissionGearRatio = if (gearFresh) current.transmissionGearRatio else null
         )
     }
 

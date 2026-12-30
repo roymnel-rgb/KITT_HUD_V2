@@ -218,7 +218,7 @@ object ObdProtocolParser {
     }
 
     /**
-     * Decodes supported PID bitmask for PID 0100 (base 0x01), 0120 (base 0x21), 0140 (base 0x41).
+     * Decodes supported PID bitmask for PID 0100/0120/0140/0160/0180/01A0 (bases 0x01..0xA1).
      * Combines (ORs) bitmaps across ALL responding ECUs (e.g. PCM + TCM on a 2020 Ford Explorer)
      * so no engine PID is hidden when multiple modules reply to 0100.
      */
@@ -228,6 +228,9 @@ object ObdProtocolParser {
             "0100" -> 0x01
             "0120" -> 0x21
             "0140" -> 0x41
+            "0160" -> 0x61
+            "0180" -> 0x81
+            "01A0" -> 0xA1
             else -> return emptySet()
         }
         val expectedHeader = "41${normalizedQuery.takeLast(2)}"
@@ -342,5 +345,32 @@ object ObdProtocolParser {
         val temp = bytes[0] - 40.0
         if (temp < -40.0 || temp > 215.0) return null
         return temp
+    }
+
+    /** Decoded SAE J1979 PID 01A4 (Transmission Actual Gear). */
+    data class TransmissionGearReading(
+        val gear: Int,
+        val ratio: Double?
+    )
+
+    /**
+     * PID 01A4: Transmission Actual Gear, 4 data bytes A B C D.
+     * A0 = actual-gear supported, A1 = gear-ratio supported; gear is the low nibble of B
+     * (0 = neutral, 1..15 = gear, where 1 may also mean reverse); ratio = (256C + D) / 1000.
+     * Returns null when no responding module reports the gear as supported, so an unsupported
+     * Explorer TCM falls back honestly instead of displaying an invented gear. With multi-ECU
+     * replies the first frame that actually supports the gear wins.
+     */
+    fun parseTransmissionGear(rawResponse: String): TransmissionGearReading? {
+        val frames = extractAllPayloadFrames(rawResponse, "41A4", expectedByteCount = 4)
+        val bytes = frames.firstOrNull { (it[0] and 0x01) != 0 } ?: return null
+        val gear = bytes[1] and 0x0F
+        val ratio = if ((bytes[0] and 0x02) != 0) {
+            ((bytes[2] * 256) + bytes[3]) / 1000.0
+        } else {
+            null
+        }
+        if (ratio != null && (ratio < 0.0 || ratio > 65.535)) return null
+        return TransmissionGearReading(gear = gear, ratio = ratio)
     }
 }

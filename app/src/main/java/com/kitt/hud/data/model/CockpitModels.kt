@@ -169,6 +169,9 @@ data class VehicleTelemetry(
     val throttlePct: Double? = null,
     val intakeAirTempC: Double? = null,
     val engineOilTempC: Double? = null,
+    /** SAE J1979 PID 01A4 transmission actual gear: 0 = neutral/park, 1..15 forward (1 may be reverse). */
+    val transmissionGear: Int? = null,
+    val transmissionGearRatio: Double? = null,
     val lastSpeedUpdateMs: Long = 0L,
     val lastRpmUpdateMs: Long = 0L,
     val lastAuxUpdateMs: Long = 0L,
@@ -180,7 +183,8 @@ data class VehicleTelemetry(
     val lastBaroUpdateMs: Long = 0L,
     val lastVoltageUpdateMs: Long = 0L,
     val lastLoadUpdateMs: Long = 0L,
-    val lastThrottleUpdateMs: Long = 0L
+    val lastThrottleUpdateMs: Long = 0L,
+    val lastGearUpdateMs: Long = 0L
 ) {
     val voltageValue: Double?
         get() = controlModuleVoltage ?: adapterBatteryVoltage

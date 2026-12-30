@@ -11,3 +11,12 @@
   Orbitron font at original text sizes.
 
 - Roy, 2026-12-30: analogue text stays at original sizes (bigger = clutter); Orbitron kept.
+- Roy, 2026-12-30 (analogue tweaks): side-dial needles/markings moved to the
+  visible outer crescents — rest near the bottom, sweep up to the top
+  (left clockwise, right counter-clockwise). Gear from SAE PID 01A4
+  (Transmission Actual Gear, bitmap-gated via 0160/0180/01A0 chain, medium
+  tier polling): P/R/N/D selector with highlight only when certain (gears
+  2-10 = D; 0 = park/neutral and 1 = possibly reverse highlight nothing),
+  actual gear 1-10 below the selector, "--" when unknown/stale. Decorative
+  6-1 column removed. Ford Mode-22 gear PID (221E12, TCM header 7E1) not
+  used: it would need ELM header switching outside the strict Mode-01 design.
