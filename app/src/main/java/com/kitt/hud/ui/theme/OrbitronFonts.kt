@@ -27,19 +27,24 @@ object OrbitronFonts {
         cached?.let { return it }
         synchronized(this) {
             cached?.let { return it }
-            val medium = decode(context, "orbitron_medium")
-            val bold = decode(context, "orbitron_bold")
-            val black = decode(context, "orbitron_black")
-            val loaded = Loaded(
-                boldTypeface = Typeface.createFromFile(bold),
-                mediumTypeface = Typeface.createFromFile(medium),
-                family = FontFamily(
-                    Font(medium, FontWeight.Medium),
-                    Font(bold, FontWeight.Bold),
-                    Font(black, FontWeight.ExtraBold),
-                    Font(black, FontWeight.Black)
+            val loaded = try {
+                val medium = decode(context, "orbitron_medium")
+                val bold = decode(context, "orbitron_bold")
+                val black = decode(context, "orbitron_black")
+                Loaded(
+                    boldTypeface = Typeface.createFromFile(bold) ?: Typeface.DEFAULT_BOLD,
+                    mediumTypeface = Typeface.createFromFile(medium) ?: Typeface.DEFAULT,
+                    family = FontFamily(
+                        Font(medium, FontWeight.Medium),
+                        Font(bold, FontWeight.Bold),
+                        Font(black, FontWeight.ExtraBold),
+                        Font(black, FontWeight.Black)
+                    )
                 )
-            )
+            } catch (e: Exception) {
+                // Never let a font problem take the cluster down.
+                Loaded(Typeface.DEFAULT_BOLD, Typeface.DEFAULT, FontFamily.Default)
+            }
             cached = loaded
             return loaded
         }
