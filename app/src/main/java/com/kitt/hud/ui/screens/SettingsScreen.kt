@@ -57,9 +57,9 @@ fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(12.dp)
+            .padding(16.dp)
             .testTag("settings_screen"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -91,7 +91,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Left Column: Instrumentation & Tachometer
             Column(
@@ -100,13 +100,13 @@ fun SettingsScreen(
                     .fillMaxHeight()
                     .background(colors.panelSurface, RoundedCornerShape(10.dp))
                     .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
-                    .padding(12.dp)
+                    .padding(16.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("INSTRUMENT CLUSTER", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         onClick = { onUpdateSettings { it.copy(speedUnit = SpeedUnit.MPH) } },
                         enabled = !isVehicleMoving,
@@ -131,7 +131,7 @@ fun SettingsScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         onClick = { onUpdateSettings { it.copy(gaugeMode = GaugeMode.DIGITAL) } },
                         enabled = !isVehicleMoving,
@@ -260,9 +260,9 @@ fun SettingsScreen(
                     .fillMaxHeight()
                     .background(colors.panelSurface, RoundedCornerShape(10.dp))
                     .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
-                    .padding(12.dp)
+                    .padding(16.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("K.I.T.T. VOICE & WATCH ADVISORIES", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
 
@@ -353,10 +353,10 @@ fun SettingsScreen(
                     .fillMaxHeight()
                     .background(colors.panelSurface, RoundedCornerShape(10.dp))
                     .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
-                    .padding(12.dp)
+                    .padding(16.dp)
                     .verticalScroll(rememberScrollState())
                     .testTag("settings_nav_dashcam_panel"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("NAVIGATION & AR", style = MaterialTheme.typography.labelLarge, color = colors.labelAmber)
                 ToggleRow("ARCORE GEOSPATIAL AR (OFF = SENSOR AR)", settings.arEngine != "SENSOR") { on ->
