@@ -8,4 +8,4 @@
   collapsed under HISTORY.
 - Analogue DRIVE layout is unchanged from Roy's reference photo (5-dial
   Porsche cluster, centre MFD, gear column P/R/N/D + 6-1). Only change:
-  Orbitron font, slightly larger text.
+  Orbitron font at original text sizes.
