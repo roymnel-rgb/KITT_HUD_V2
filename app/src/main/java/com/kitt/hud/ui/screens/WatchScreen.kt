@@ -49,9 +49,9 @@ fun WatchScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(16.dp)
+            .padding(12.dp)
             .testTag("watch_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Header
         Row(
@@ -82,7 +82,7 @@ fun WatchScreen(
         // Top Subsystem Health Cards
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             HealthCard(
                 title = "OBD-II LINK",
@@ -128,7 +128,7 @@ fun WatchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Left: Advisories
             Column(
