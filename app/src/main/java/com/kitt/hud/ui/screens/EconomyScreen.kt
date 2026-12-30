@@ -100,9 +100,9 @@ fun EconomyScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(16.dp)
+            .padding(12.dp)
             .testTag("economy_screen"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Header
         Row(
@@ -161,7 +161,7 @@ fun EconomyScreen(
         // Top 5 KPI cards
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             EconomyKpi(
                 label = "EST REFILL",
@@ -201,7 +201,7 @@ fun EconomyScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Left: Manual Entry (never fabricates prices or Upside offers)
             Column(
@@ -212,14 +212,14 @@ fun EconomyScreen(
                     .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
                     .padding(10.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "LOG FILL-UP (MANUAL VERIFIED ENTRY)",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.labelAmber
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FuelInput(
                         label = "Gallons",
                         value = gallonsText,
@@ -237,7 +237,7 @@ fun EconomyScreen(
                             .testTag("economy_price_input")
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FuelInput(
                         label = "Upside $/Gal",
                         value = upsideText,
