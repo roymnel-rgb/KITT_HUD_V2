@@ -134,7 +134,7 @@ fun MemoryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Top Header: Title + Tabs + Auto-Trip + Start/Stop Journey Controls
             Row(
@@ -144,7 +144,7 @@ fun MemoryScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "K.I.T.T. MEMORY",
@@ -362,7 +362,7 @@ fun MemoryScreen(
                     .border(2.dp, colors.ledRed, RoundedCornerShape(12.dp))
                     .padding(16.dp)
                     .testTag("delete_journey_confirmation_dialog"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "DELETE RECORDED JOURNEY?",
@@ -468,7 +468,7 @@ private fun JourneysHistoryTab(
     val colors = LocalKittColors.current
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Cumulative + Daily / Weekly / Monthly / Annual Mileage Summary Strip
         Row(
@@ -709,7 +709,7 @@ private fun RouteMapDetailTab(
     }
     Row(
         modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Left: Interactive Web Mercator Route Map
         JourneyRouteMapView(
@@ -745,7 +745,7 @@ private fun RouteMapDetailTab(
             )
 
             if (journey.isCompleted && track.size >= 2) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
                             if (!playing && (cursor == null || cursor == track.lastIndex)) cursor = 0
