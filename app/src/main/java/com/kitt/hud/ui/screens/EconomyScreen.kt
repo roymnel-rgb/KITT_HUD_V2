@@ -2,21 +2,19 @@ package com.kitt.hud.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -41,21 +39,33 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kitt.hud.data.local.FuelEntryEntity
 import com.kitt.hud.data.local.FuelPriceRecordEntity
 import com.kitt.hud.data.model.CockpitSettings
 import com.kitt.hud.data.model.RefuelDetectionPrompt
 import com.kitt.hud.data.model.VehicleTelemetry
+import com.kitt.hud.engine.economy.FillUpMath
 import com.kitt.hud.engine.economy.FuelEconomyRepository
 import com.kitt.hud.engine.economy.FuelEconomySummary
+import com.kitt.hud.engine.economy.GasPriceTracker
+import com.kitt.hud.engine.economy.PricePoint
 import com.kitt.hud.ui.components.HamburgerMenuButton
 import com.kitt.hud.ui.theme.LocalKittColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.kitt.hud.engine.economy.GasPriceTracker
-import com.kitt.hud.engine.economy.PricePoint
 
+/**
+ * ECONOMY, simplified around one job: knowing what gas really costs Roy.
+ *
+ * Main view is glance-only — last fill-up net after Upside, MPG, cost per mile,
+ * last-30-days spend and total Upside earned — plus one big RECORD FILL-UP
+ * button. Tapping it opens a short sheet prefilled from OBD (detected refuel /
+ * fuel level) and the last fill-up (price, Upside rate at his BP); any two of
+ * gallons / price / total paid derives the third. The ledger and price tracker
+ * live collapsed under HISTORY so they never clutter the glance view.
+ */
 @Composable
 fun EconomyScreen(
     settings: CockpitSettings,
@@ -73,28 +83,25 @@ fun EconomyScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalKittColors.current
-    val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
+    var showRecord by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
 
-    val estRefillGal = FuelEconomyRepository.estimateRefillGallons(
-        telemetry.fuelLevelPct,
-        settings.fuelTankCapacityGallons
-    )
-    val estRefillCost = if (estRefillGal != null && summary.latestKnownPricePerGallon != null) {
-        estRefillGal * summary.latestKnownPricePerGallon
-    } else null
-
-    var gallonsText by remember(refuelPrompt) {
-        mutableStateOf(
-            refuelPrompt?.let { String.format(Locale.US, "%.2f", it.estimatedGallonsAdded) } ?: ""
+    if (showRecord) {
+        RecordFillUpSheet(
+            settings = settings,
+            telemetry = telemetry,
+            summary = summary,
+            refuelPrompt = refuelPrompt,
+            onCancel = { showRecord = false },
+            onSave = { gallons, price, upside, miles ->
+                onLogFillUp(gallons, price, upside, miles, refuelPrompt != null)
+                if (refuelPrompt != null) onDismissRefuelPrompt()
+                showRecord = false
+            },
+            modifier = modifier
         )
+        return
     }
-    var priceText by remember(summary.latestKnownPricePerGallon) {
-        mutableStateOf(
-            summary.latestKnownPricePerGallon?.let { String.format(Locale.US, "%.3f", it) } ?: ""
-        )
-    }
-    var upsideText by remember { mutableStateOf("") }
-    var tripMilesText by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -102,7 +109,7 @@ fun EconomyScreen(
             .background(colors.background)
             .padding(16.dp)
             .testTag("economy_screen"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header
         Row(
@@ -112,30 +119,46 @@ fun EconomyScreen(
         ) {
             Column {
                 Text(
-                    text = "K.I.T.T. ECONOMY — FUEL & UPSIDE ACCOUNTING",
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = "K.I.T.T. ECONOMY",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = colors.labelAmber
                 )
                 Text(
-                    text = "${settings.defaultStationName} • ${settings.defaultStationAddress} • ${settings.defaultFuelGrade} • ${settings.fuelTankCapacityGallons} US GAL TANK",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "${settings.defaultStationName} • ${settings.defaultFuelGrade} • FUEL " +
+                        (telemetry.fuelLevelPct?.let { String.format(Locale.US, "%.0f%%", it) } ?: "---"),
+                    style = MaterialTheme.typography.labelMedium,
                     color = colors.textMuted
                 )
             }
-            Text(
-                text = "AVG MPG: ${summary.averageMpg?.let { String.format(Locale.US, "%.1f", it) } ?: "---"}",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = colors.ledGreen
-            )
+            summary.latestKnownPricePerGallon?.let { price ->
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = String.format(Locale.US, "$%.3f/gal", price),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary
+                    )
+                    if (summary.lastUpsidePerGallon > 0.0) {
+                        Text(
+                            text = String.format(
+                                Locale.US, "NET AFTER UPSIDE $%.3f",
+                                (price - summary.lastUpsidePerGallon).coerceAtLeast(0.0)
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.ledGreen
+                        )
+                    }
+                }
+            }
         }
 
-        // Auto-detected refueling banner (only appears when real OBD fuel level jumps significantly)
+        // Auto-detected refueling banner — one tap goes straight to the prefilled sheet.
         if (refuelPrompt != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.ledAmberDim, RoundedCornerShape(8.dp))
                     .border(1.dp, colors.labelAmber, RoundedCornerShape(8.dp))
+                    .clickable { showRecord = true }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -143,12 +166,12 @@ fun EconomyScreen(
                 Text(
                     text = String.format(
                         Locale.US,
-                        "POTENTIAL REFUELING DETECTED: %.0f%% -> %.0f%% (~%.1f gal). Enter actual price to log.",
+                        "REFUEL DETECTED: %.0f%% -> %.0f%% (~%.1f gal). Tap to record it.",
                         refuelPrompt.previousFuelPct,
                         refuelPrompt.newFuelPct,
                         refuelPrompt.estimatedGallonsAdded
                     ),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                     color = colors.labelAmber,
                     modifier = Modifier.weight(1f)
                 )
@@ -158,302 +181,130 @@ fun EconomyScreen(
             }
         }
 
-        // Top 5 KPI cards
+        // Glance cards: what gas costs, at dash distance.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            EconomyKpi(
-                label = "EST REFILL",
-                primary = estRefillGal?.let { String.format(Locale.US, "%.1f GAL", it) } ?: "---",
-                secondary = estRefillCost?.let { String.format(Locale.US, "EST $%.2f", it) } ?: "PRICE ---",
+            GlanceCard(
+                label = "LAST FILL-UP (NET)",
+                primary = summary.lastFillNetCost?.let { String.format(Locale.US, "$%.2f", it) } ?: "---",
+                secondary = if (summary.lastFillGrossCost != null) {
+                    String.format(
+                        Locale.US, "$%.2f - $%.2f UPSIDE",
+                        summary.lastFillGrossCost, summary.lastFillCashback ?: 0.0
+                    )
+                } else "NO FILL-UPS YET",
+                modifier = Modifier.weight(1.2f)
+            )
+            GlanceCard(
+                label = "MPG",
+                primary = (summary.lastMpg ?: summary.averageMpg)
+                    ?.let { String.format(Locale.US, "%.1f", it) } ?: "---",
+                secondary = when {
+                    summary.lastMpg != null -> "SINCE LAST FILL"
+                    summary.averageMpg != null -> "AVERAGE"
+                    summary.fillUpCount < 2 -> "AFTER 2ND FILL-UP"
+                    else -> "ADD MILES TO SEE"
+                },
                 modifier = Modifier.weight(1f)
             )
-            EconomyKpi(
-                label = "MONTH GROSS / NET",
-                primary = String.format(Locale.US, "$%.2f", summary.monthlyGrossSpend),
-                secondary = String.format(Locale.US, "NET $%.2f", summary.monthlyNetSpend),
+            GlanceCard(
+                label = "COST / MILE",
+                primary = (summary.lastNetCostPerMile ?: summary.averageNetCostPerMile)
+                    ?.let { String.format(Locale.US, "%.1f¢", it * 100.0) } ?: "---",
+                secondary = "NET AFTER UPSIDE",
                 modifier = Modifier.weight(1f)
             )
-            EconomyKpi(
-                label = "YEAR GROSS / NET",
-                primary = String.format(Locale.US, "$%.2f", summary.annualGrossSpend),
-                secondary = String.format(Locale.US, "NET $%.2f", summary.annualNetSpend),
-                modifier = Modifier.weight(1f)
+            GlanceCard(
+                label = "LAST 30 DAYS",
+                primary = String.format(Locale.US, "$%.2f", summary.last30NetSpend),
+                secondary = String.format(
+                    Locale.US, "THIS MONTH $%.2f NET", summary.monthlyNetAfterUpside
+                ),
+                modifier = Modifier.weight(1.1f)
             )
-            EconomyKpi(
-                label = "UPSIDE EXPECTED",
-                primary = String.format(Locale.US, "$%.2f", summary.totalExpectedCashback),
-                secondary = "PENDING + CONF",
-                modifier = Modifier.weight(1f)
-            )
-            EconomyKpi(
-                label = "UPSIDE CONFIRMED",
-                primary = String.format(Locale.US, "$%.2f", summary.totalConfirmedCashback),
-                secondary = String.format(Locale.US, "%.1f GAL YTD", summary.totalGallonsYear),
+            GlanceCard(
+                label = "UPSIDE EARNED",
+                primary = String.format(Locale.US, "$%.2f", summary.totalUpsideEarned),
+                secondary = if (summary.totalUpsidePending > 0.005) {
+                    String.format(Locale.US, "$%.2f PENDING", summary.totalUpsidePending)
+                } else "ALL CONFIRMED",
                 accentGreen = true,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1.1f)
             )
         }
 
-        // Two-pane body: Manual Fill-Up Form (Left) + Ledger & Price History (Right)
+        // The one big tap.
+        Button(
+            onClick = { showRecord = true },
+            colors = ButtonDefaults.buttonColors(containerColor = colors.ledRed),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(76.dp)
+                .testTag("economy_log_fillup_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.LocalGasStation,
+                contentDescription = "Record fill-up",
+                tint = colors.textPrimary
+            )
+            Spacer(modifier = Modifier.padding(horizontal = 6.dp))
+            Text(
+                text = if (refuelPrompt != null) {
+                    String.format(Locale.US, "RECORD FILL-UP  (~%.1f GAL DETECTED)", refuelPrompt.estimatedGallonsAdded)
+                } else "RECORD FILL-UP",
+                color = colors.textPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        if (entries.isEmpty()) {
+            Text(
+                text = "Tap RECORD FILL-UP at the pump. Gallons, price and your Upside rate are remembered for next time.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted
+            )
+        }
+
+        // Ledger + price tracker: secondary, collapsed by default.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .clickable { showHistory = !showHistory }
+                .padding(vertical = 4.dp)
+                .testTag("economy_history_toggle"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Manual Entry (never fabricates prices or Upside offers)
-            Column(
-                modifier = Modifier
-                    .weight(0.95f)
-                    .fillMaxHeight()
-                    .background(colors.panelSurface, RoundedCornerShape(10.dp))
-                    .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
-                    .padding(10.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "LOG FILL-UP (MANUAL VERIFIED ENTRY)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.labelAmber
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FuelInput(
-                        label = "Gallons",
-                        value = gallonsText,
-                        onValueChange = { gallonsText = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("economy_gallons_input")
-                    )
-                    FuelInput(
-                        label = "$/Gal (87)",
-                        value = priceText,
-                        onValueChange = { priceText = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("economy_price_input")
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FuelInput(
-                        label = "Upside $/Gal",
-                        value = upsideText,
-                        onValueChange = { upsideText = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("economy_upside_input")
-                    )
-                    FuelInput(
-                        label = "Trip Miles (opt)",
-                        value = tripMilesText,
-                        onValueChange = { tripMilesText = it },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Button(
-                    onClick = {
-                        val gal = gallonsText.toDoubleOrNull()
-                        val price = priceText.toDoubleOrNull()
-                        val upside = upsideText.toDoubleOrNull() ?: 0.0
-                        val miles = tripMilesText.toDoubleOrNull()
-                        if (gal != null && gal > 0.0 && price != null && price > 0.0) {
-                            onLogFillUp(gal, price, upside, miles, refuelPrompt != null)
-                            gallonsText = ""
-                            upsideText = ""
-                            tripMilesText = ""
-                            if (refuelPrompt != null) onDismissRefuelPrompt()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.ledRed),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("economy_log_fillup_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.LocalGasStation,
-                        contentDescription = "Save fill-up record",
-                        tint = colors.textPrimary
-                    )
-                    Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                    Text("RECORD FILL-UP", color = colors.textPrimary, fontWeight = FontWeight.Bold)
-                }
-                // ---- Price tracker for the regular station (manual and fill-up observations only) ----
-                val trackedPrices = remember(priceHistory, settings.defaultStationName, settings.defaultFuelGrade) {
-                    priceHistory
-                        .filter { it.stationName == settings.defaultStationName && it.fuelGrade == settings.defaultFuelGrade }
-                        .map { PricePoint(it.timestampMs, it.pricePerGallon) }
-                }
-                val lastUpside = entries.firstOrNull { it.expectedCashbackPerGallon > 0.0 }?.expectedCashbackPerGallon ?: 0.0
-                val trend = remember(trackedPrices, settings.gasPriceAlertPerGal, lastUpside) {
-                    GasPriceTracker.analyze(trackedPrices, System.currentTimeMillis(), settings.gasPriceAlertPerGal, lastUpside)
-                }
-                var observedText by remember { mutableStateOf("") }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors.background, RoundedCornerShape(8.dp))
-                        .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
-                        .padding(8.dp)
-                        .testTag("economy_price_tracker"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        "${settings.defaultStationName.uppercase(Locale.US)} ${settings.defaultFuelGrade.uppercase(Locale.US)} PRICE",
-                        style = MaterialTheme.typography.labelLarge, color = colors.labelAmber
-                    )
-                    val latest = trend.latest
-                    if (latest == null) {
-                        Text("No price logged yet. Log what the pump shows when you pass.", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
-                    } else {
-                        val change = trend.changeFromPrevious
-                        Text(
-                            String.format(Locale.US, "$%.3f", latest.pricePerGal) +
-                                (change?.let { String.format(Locale.US, "  %s$%.2f", if (it > 0) "▲" else if (it < 0) "▼" else "=", Math.abs(it)) } ?: ""),
-                            style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary,
-                            modifier = Modifier.testTag("economy_price_latest")
-                        )
-                        Text(
-                            "LOGGED ${dateFmt.format(latest.timestampMs)}" +
-                                (trend.low30d?.let { lo -> trend.high30d?.let { hi -> String.format(Locale.US, " • 30D $%.2f–$%.2f", lo, hi) } } ?: ""),
-                            style = MaterialTheme.typography.labelSmall, color = colors.textMuted
-                        )
-                        trend.netAfterUpside?.let {
-                            Text(String.format(Locale.US, "NET AFTER UPSIDE ≈ $%.3f/gal", it), style = MaterialTheme.typography.labelSmall, color = colors.ledGreen)
-                        }
-                        if (trend.belowAlertThreshold) {
-                            Text("PRICE BELOW YOUR ALERT LEVEL — GOOD TIME TO FILL UP", style = MaterialTheme.typography.labelSmall, color = colors.ledGreen,
-                                modifier = Modifier.testTag("economy_price_alert"))
-                        }
-                        if (trend.sparkline.size >= 2) {
-                            val lo = trend.sparkline.min(); val hi = trend.sparkline.max()
-                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(34.dp)) {
-                                val span = (hi - lo).coerceAtLeast(0.01)
-                                val path = androidx.compose.ui.graphics.Path()
-                                trend.sparkline.forEachIndexed { i, v ->
-                                    val x = size.width * i / (trend.sparkline.size - 1)
-                                    val y = size.height - ((v - lo) / span).toFloat() * size.height
-                                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                                }
-                                drawPath(path, colors.labelAmber, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.OutlinedTextField(
-                            value = observedText,
-                            onValueChange = { observedText = it },
-                            label = { Text("Price seen $/gal") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f).testTag("economy_observed_price_input")
-                        )
-                        Button(
-                            onClick = {
-                                observedText.toDoubleOrNull()?.takeIf { it in 0.5..15.0 }?.let { onLogObservedPrice(it); observedText = "" }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.ledRed),
-                            modifier = Modifier.testTag("economy_log_price_button")
-                        ) { Text("LOG", color = colors.textPrimary) }
-                    }
-                }
-                Text(
-                    text = "Live station prices are never fabricated. Free regional averages (e.g. EIA weekly US/PADD 1C) cannot replace exact Carrollton BP pump receipts; manual entry keeps your ledger exact.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted
-                )
-            }
+            Text(
+                text = "HISTORY (${entries.size} FILL-UPS)",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.labelAmber
+            )
+            Text(
+                text = if (showHistory) "HIDE ▲" else "SHOW ▼",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textMuted
+            )
+        }
 
-            // Right: Fuel Ledger + Cashback Confirmation
-            Column(
+        if (showHistory) {
+            HistorySection(
+                settings = settings,
+                summary = summary,
+                entries = entries,
+                priceHistory = priceHistory,
+                onConfirmCashback = onConfirmCashback,
+                onDeleteEntry = onDeleteEntry,
+                onLogObservedPrice = onLogObservedPrice,
                 modifier = Modifier
-                    .weight(1.25f)
-                    .fillMaxHeight()
-                    .background(colors.panelSurface, RoundedCornerShape(10.dp))
-                    .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = "FUEL & UPSIDE LEDGER (${entries.size} ENTRIES • ${priceHistory.size} PRICE LOGS)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.labelAmber
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                if (entries.isEmpty()) {
-                    Text(
-                        text = "No fill-ups recorded yet. Log your next BP Carrollton fill-up to track gross vs net cost, Upside confirmation, and real Explorer MPG.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textMuted
-                    )
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(entries, key = { it.id }) { item ->
-                            val expectedCb = item.gallons * item.expectedCashbackPerGallon
-                            val netCost = item.grossCost - if (item.cashbackConfirmed) item.confirmedCashbackTotal else 0.0
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.background, RoundedCornerShape(8.dp))
-                                    .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = String.format(
-                                            Locale.US,
-                                            "%s • %.2f gal @ $%.3f = $%.2f",
-                                            dateFmt.format(Date(item.timestampMs)),
-                                            item.gallons,
-                                            item.pricePerGallon,
-                                            item.grossCost
-                                        ),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.textPrimary
-                                    )
-                                    Text(
-                                        text = String.format(
-                                            Locale.US,
-                                            "NET: $%.2f • UPSIDE EXP $%.2f / CONF $%.2f%s",
-                                            netCost,
-                                            expectedCb,
-                                            item.confirmedCashbackTotal,
-                                            item.tripMilesSinceLastFill?.let { m ->
-                                                String.format(Locale.US, " • %.1f MPG", m / item.gallons)
-                                            } ?: ""
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (item.cashbackConfirmed) colors.ledGreen else colors.labelAmber
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (!item.cashbackConfirmed && expectedCb > 0.0) {
-                                        IconButton(onClick = { onConfirmCashback(item, expectedCb) }) {
-                                            Icon(
-                                                imageVector = Icons.Filled.CheckCircle,
-                                                contentDescription = "Confirm Upside cashback received",
-                                                tint = colors.ledGreen
-                                            )
-                                        }
-                                    }
-                                    IconButton(onClick = { onDeleteEntry(item.id) }) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Delete,
-                                            contentDescription = "Delete fuel entry",
-                                            tint = colors.textMuted
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
         }
 
         Row(
@@ -463,7 +314,7 @@ fun EconomyScreen(
         ) {
             HamburgerMenuButton(onClick = onOpenMenu)
             Text(
-                text = "FUEL LEVEL: ${telemetry.fuelLevelPct?.let { String.format(Locale.US, "%.0f%%", it) } ?: "---"} • TANK: ${settings.fuelTankCapacityGallons} US GAL",
+                text = "${settings.defaultStationName} • ${settings.defaultStationAddress}",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textMuted
             )
@@ -472,7 +323,338 @@ fun EconomyScreen(
 }
 
 @Composable
-private fun EconomyKpi(
+private fun RecordFillUpSheet(
+    settings: CockpitSettings,
+    telemetry: VehicleTelemetry,
+    summary: FuelEconomySummary,
+    refuelPrompt: RefuelDetectionPrompt?,
+    onCancel: () -> Unit,
+    onSave: (gallons: Double, pricePerGal: Double, upsidePerGal: Double, tripMiles: Double?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalKittColors.current
+
+    // Prefills: OBD first (detected refuel, else gallons-to-full from fuel level),
+    // then last fill-up's gallons. Price and Upside rate are remembered.
+    val prefillGallons = remember(refuelPrompt, telemetry.fuelLevelPct, summary.lastFillGallons) {
+        refuelPrompt?.estimatedGallonsAdded
+            ?: telemetry.fuelLevelPct?.takeIf { it <= 90.0 }?.let {
+                FuelEconomyRepository.estimateRefillGallons(it, settings.fuelTankCapacityGallons)
+            }
+            ?: summary.lastFillGallons
+    }
+    var gallonsText by remember(prefillGallons) {
+        mutableStateOf(prefillGallons?.let { String.format(Locale.US, "%.2f", it) } ?: "")
+    }
+    var priceText by remember(summary.latestKnownPricePerGallon) {
+        mutableStateOf(summary.latestKnownPricePerGallon?.let { String.format(Locale.US, "%.3f", it) } ?: "")
+    }
+    var totalText by remember { mutableStateOf("") }
+    var upsideCentsText by remember(summary.lastUpsidePerGallon) {
+        mutableStateOf(
+            if (summary.lastUpsidePerGallon > 0.0) {
+                String.format(Locale.US, "%.0f", summary.lastUpsidePerGallon * 100.0)
+            } else ""
+        )
+    }
+    var tripMilesText by remember { mutableStateOf("") }
+
+    val upsidePerGal = (upsideCentsText.toDoubleOrNull() ?: 0.0) / 100.0
+    val resolved = FillUpMath.resolve(
+        gallons = gallonsText.toDoubleOrNull(),
+        pricePerGallon = priceText.toDoubleOrNull(),
+        totalPaid = totalText.toDoubleOrNull(),
+        upsidePerGallon = upsidePerGal
+    )
+    val tripMiles = tripMilesText.toDoubleOrNull()
+    val previewMpg = resolved?.mpg(tripMiles, hasPreviousFillUp = summary.fillUpCount >= 1)
+    val previewCpm = resolved?.netCostPerMile(tripMiles, hasPreviousFillUp = summary.fillUpCount >= 1)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .padding(16.dp)
+            .testTag("economy_record_sheet"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "RECORD FILL-UP — ${settings.defaultStationName.uppercase(Locale.US)}",
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            color = colors.labelAmber
+        )
+        Text(
+            text = "Check the numbers from the pump — any two of gallons, price and total fills in the third.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textMuted
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FuelInput(
+                label = "Gallons",
+                value = gallonsText,
+                onValueChange = { gallonsText = it },
+                modifier = Modifier.weight(1f).testTag("economy_gallons_input")
+            )
+            FuelInput(
+                label = "Total paid $",
+                value = totalText,
+                onValueChange = { totalText = it },
+                modifier = Modifier.weight(1f).testTag("economy_total_input")
+            )
+            FuelInput(
+                label = "Price $/gal",
+                value = priceText,
+                onValueChange = { priceText = it },
+                modifier = Modifier.weight(1f).testTag("economy_price_input")
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FuelInput(
+                label = "Upside ¢/gal",
+                value = upsideCentsText,
+                onValueChange = { upsideCentsText = it },
+                modifier = Modifier.weight(1f).testTag("economy_upside_input")
+            )
+            FuelInput(
+                label = "Miles since last fill (opt)",
+                value = tripMilesText,
+                onValueChange = { tripMilesText = it },
+                modifier = Modifier.weight(1f).testTag("economy_trip_miles_input")
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .background(colors.panelSurface, RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
+                    .padding(10.dp)
+            ) {
+                Text("YOU REALLY PAY", style = MaterialTheme.typography.labelMedium, color = colors.labelAmber)
+                Text(
+                    text = resolved?.let { String.format(Locale.US, "$%.2f NET", it.netCost) } ?: "---",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = colors.ledGreen,
+                    modifier = Modifier.testTag("economy_net_preview")
+                )
+                Text(
+                    text = resolved?.let {
+                        String.format(
+                            Locale.US, "$%.2f - $%.2f UPSIDE",
+                            it.totalPaid, it.cashbackTotal
+                        ) + (previewMpg?.let { mpg -> String.format(Locale.US, " • %.1f MPG", mpg) } ?: "") +
+                            (previewCpm?.let { cpm -> String.format(Locale.US, " • %.1f¢/MI", cpm * 100.0) } ?: "")
+                    } ?: "ENTER ANY TWO NUMBERS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textMuted
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(64.dp)
+                    .testTag("economy_record_cancel")
+            ) {
+                Text("CANCEL", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Button(
+                onClick = {
+                    resolved?.let {
+                        onSave(it.gallons, it.pricePerGallon, it.upsidePerGallon, tripMiles)
+                    }
+                },
+                enabled = resolved != null,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.ledRed),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .weight(2f)
+                    .height(64.dp)
+                    .testTag("economy_save_fillup_button")
+            ) {
+                Text(
+                    text = resolved?.let { String.format(Locale.US, "SAVE — $%.2f NET", it.netCost) }
+                        ?: "SAVE FILL-UP",
+                    color = colors.textPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistorySection(
+    settings: CockpitSettings,
+    summary: FuelEconomySummary,
+    entries: List<FuelEntryEntity>,
+    priceHistory: List<FuelPriceRecordEntity>,
+    onConfirmCashback: (FuelEntryEntity, Double) -> Unit,
+    onDeleteEntry: (Long) -> Unit,
+    onLogObservedPrice: (Double) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalKittColors.current
+    val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
+    var observedText by remember { mutableStateOf("") }
+
+    val trackedPrices = remember(priceHistory, settings.defaultStationName, settings.defaultFuelGrade) {
+        priceHistory
+            .filter { it.stationName == settings.defaultStationName && it.fuelGrade == settings.defaultFuelGrade }
+            .map { PricePoint(it.timestampMs, it.pricePerGallon) }
+    }
+    val trend = remember(trackedPrices, settings.gasPriceAlertPerGal, summary.lastUpsidePerGallon) {
+        GasPriceTracker.analyze(
+            trackedPrices, System.currentTimeMillis(),
+            settings.gasPriceAlertPerGal, summary.lastUpsidePerGallon
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .background(colors.panelSurface, RoundedCornerShape(10.dp))
+            .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Compact price tracker (manual observations only — never fabricated).
+        Row(
+            modifier = Modifier.fillMaxWidth().testTag("economy_price_tracker"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1.4f)) {
+                Text(
+                    "${settings.defaultStationName.uppercase(Locale.US)} ${settings.defaultFuelGrade.uppercase(Locale.US)} PRICE",
+                    style = MaterialTheme.typography.labelLarge, color = colors.labelAmber
+                )
+                val latest = trend.latest
+                if (latest == null) {
+                    Text(
+                        "No price logged yet.",
+                        style = MaterialTheme.typography.labelMedium, color = colors.textMuted
+                    )
+                } else {
+                    Text(
+                        String.format(Locale.US, "$%.3f", latest.pricePerGal) +
+                            (trend.netAfterUpside?.let { String.format(Locale.US, "  NET $%.3f AFTER UPSIDE", it) } ?: "") +
+                            (trend.low30d?.let { lo ->
+                                trend.high30d?.let { hi -> String.format(Locale.US, "  • 30D $%.2f–$%.2f", lo, hi) }
+                            } ?: ""),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary,
+                        modifier = Modifier.testTag("economy_price_latest")
+                    )
+                    if (trend.belowAlertThreshold) {
+                        Text(
+                            "BELOW YOUR ALERT LEVEL — GOOD TIME TO FILL UP",
+                            style = MaterialTheme.typography.labelMedium, color = colors.ledGreen,
+                            modifier = Modifier.testTag("economy_price_alert")
+                        )
+                    }
+                }
+            }
+            FuelInput(
+                label = "Price seen $/gal",
+                value = observedText,
+                onValueChange = { observedText = it },
+                modifier = Modifier.weight(1f).testTag("economy_observed_price_input")
+            )
+            Button(
+                onClick = {
+                    observedText.toDoubleOrNull()?.takeIf { it in 0.5..15.0 }
+                        ?.let { onLogObservedPrice(it); observedText = "" }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = colors.ledRed),
+                modifier = Modifier.testTag("economy_log_price_button")
+            ) { Text("LOG", color = colors.textPrimary) }
+        }
+
+        if (entries.isEmpty()) {
+            Text(
+                text = "No fill-ups recorded yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted
+            )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(entries, key = { it.id }) { item ->
+                    val expectedCb = item.gallons * item.expectedCashbackPerGallon
+                    val netCost = FillUpMath.netCost(item)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.background, RoundedCornerShape(8.dp))
+                            .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "%s • %.2f gal @ $%.3f = $%.2f",
+                                    dateFmt.format(Date(item.timestampMs)),
+                                    item.gallons,
+                                    item.pricePerGallon,
+                                    item.grossCost
+                                ),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "NET: $%.2f • UPSIDE EXP $%.2f / CONF $%.2f%s",
+                                    netCost,
+                                    expectedCb,
+                                    item.confirmedCashbackTotal,
+                                    item.tripMilesSinceLastFill?.let { m ->
+                                        if (m > 10.0 && item.gallons > 0.5) {
+                                            String.format(Locale.US, " • %.1f MPG", m / item.gallons)
+                                        } else ""
+                                    } ?: ""
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (item.cashbackConfirmed) colors.ledGreen else colors.labelAmber
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!item.cashbackConfirmed && expectedCb > 0.0) {
+                                IconButton(onClick = { onConfirmCashback(item, expectedCb) }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = "Confirm Upside cashback received",
+                                        tint = colors.ledGreen
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { onDeleteEntry(item.id) }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = "Delete fuel entry",
+                                    tint = colors.textMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlanceCard(
     label: String,
     primary: String,
     secondary: String,
@@ -482,18 +664,19 @@ private fun EconomyKpi(
     val colors = LocalKittColors.current
     Column(
         modifier = modifier
-            .background(colors.panelSurface, RoundedCornerShape(8.dp))
-            .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
-            .padding(8.dp)
+            .background(colors.panelSurface, RoundedCornerShape(10.dp))
+            .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = colors.labelAmber, maxLines = 1)
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.labelAmber, maxLines = 1)
         Text(
             text = primary,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            fontSize = 30.sp,
+            fontWeight = FontWeight.ExtraBold,
             color = if (accentGreen) colors.ledGreen else colors.textPrimary,
             maxLines = 1
         )
-        Text(text = secondary, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLines = 1)
+        Text(text = secondary, style = MaterialTheme.typography.labelMedium, color = colors.textMuted, maxLines = 1)
     }
 }
 
@@ -508,8 +691,9 @@ private fun FuelInput(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
         singleLine = true,
+        textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = colors.textPrimary,
