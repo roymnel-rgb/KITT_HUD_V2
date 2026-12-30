@@ -21,3 +21,4 @@
   6-1 column removed. Ford Mode-22 gear PID (221E12, TCM header 7E1) not
   used: it would need ELM header switching outside the strict Mode-01 design.
 - CI check for analogue side-dial/gear change.
+- CI rerun (previous run failed; checking for flaky test).
