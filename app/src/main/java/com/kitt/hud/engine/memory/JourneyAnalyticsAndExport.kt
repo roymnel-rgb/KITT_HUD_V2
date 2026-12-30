@@ -354,7 +354,7 @@ object JourneyAnalyticsAndExport {
 
         val sb = StringBuilder()
         sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
-        sb.appendLine("""<gpx version="1.1" creator="K.I.T.T. HUD V6" xmlns="http://www.topografix.com/GPX/1/1">""")
+        sb.appendLine("""<gpx version="1.1" creator="K.I.T.T. HUD 7" xmlns="http://www.topografix.com/GPX/1/1">""")
         sb.appendLine("  <metadata>")
         sb.appendLine("    <name>K.I.T.T. Journey #$titleDate</name>")
         sb.appendLine("    <time>${isoFmt.format(Date(journey.startTimeMs))}</time>")

@@ -257,7 +257,7 @@ private object SlippyTileCache {
                 connectTimeout = 4500
                 readTimeout = 4500
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "KittHudV6/1.0 (Android; Automotive Journey Logger)")
+                setRequestProperty("User-Agent", "KittHud7/7.0 (Android; Automotive Journey Logger)")
                 setRequestProperty("Accept", "image/png")
             }
             if (conn.responseCode == HttpURLConnection.HTTP_OK) {

@@ -115,7 +115,7 @@ class PollingRateTracker(private val windowMs: Long = 3_000L) {
  * Adaptive multi-tier PID scheduler optimized for Veepeak OBDCheck VP11 + 2020 Ford Explorer:
  * - Tier 1 (every cycle, published immediately): 010C1/010C (RPM) and 010D1/010D (Speed).
  * - Warm-up pass: primes auxiliary gauges quickly after connect without blocking speed/RPM.
- * - Tier 2 (medium priority, every 3 cycles): 010B (MAP for Turbo Boost) and 0104 (Engine Load).
+ * - Tier 2 (medium priority, every 3 cycles): 010B (MAP), 0104 (Engine Load), 01A4 (Actual Gear, if advertised).
  * - Tier 3 (low priority, every 6 cycles): 0105 (Coolant), 015C (Oil Temp), 010F (Intake Air),
  *   012F (Fuel Level), 0142 (Control Module Voltage), 0133 (Barometric Pressure), 0111 (Throttle), ATRV.
  * - Adaptive cooldown: an aux PID that fails 3 consecutive times backs off for 60 seconds so a
@@ -140,13 +140,13 @@ class AdaptivePidScheduler(
         fun isAllowed(pid: String): Boolean = supportedPids.isEmpty() || pid in supportedPids
 
         // Warm-up order covers all DRIVE instruments (Digital 6 + Porsche Oil Temp 015C + Boost MAP/BARO)
-        val initialAux = listOf("0105", "012F", "010F", "015C", "0142", "010B", "0133", "0104")
+        val initialAux = listOf("0105", "012F", "010F", "015C", "0142", "010B", "0133", "0104", "01A4")
         initialAux.filter(::isAllowed).forEach { warmupQueue.addLast(it) }
         if (!isAllowed("0142")) {
             warmupQueue.addLast("ATRV")
         }
 
-        mediumQueue = listOf("010B", "0104").filter(::isAllowed)
+        mediumQueue = listOf("010B", "0104", "01A4").filter(::isAllowed)
         slowQueue = buildList {
             if (isAllowed("0105")) add("0105")
             if (isAllowed("012F")) add("012F")
@@ -313,6 +313,14 @@ object Elm327SessionController {
         if ("0140" in supported) {
             val r40 = transport.transact("0140", AT_CMD_TIMEOUT_MS)
             supported.addAll(ObdProtocolParser.parseSupportedPids(r40, "0140"))
+        }
+        // Keep walking the supported-PID chain so high PIDs such as 01A4 (transmission
+        // actual gear) are only polled when the vehicle actually advertises them.
+        for (bitmapPid in listOf("0160", "0180", "01A0")) {
+            if (bitmapPid in supported) {
+                val rBitmap = transport.transact(bitmapPid, AT_CMD_TIMEOUT_MS)
+                supported.addAll(ObdProtocolParser.parseSupportedPids(rBitmap, bitmapPid))
+            }
         }
 
         // Query active CAN/OBD protocol number for diagnostics (read-only ATDPN)
@@ -494,6 +502,15 @@ object Elm327SessionController {
 
             "0111" -> ObdProtocolParser.parseThrottlePct(rawResponse)?.let { throttle ->
                 current.copy(throttlePct = throttle, lastThrottleUpdateMs = nowMs, lastAuxUpdateMs = nowMs) to true
+            } ?: (current to false)
+
+            "01A4" -> ObdProtocolParser.parseTransmissionGear(rawResponse)?.let { reading ->
+                current.copy(
+                    transmissionGear = reading.gear,
+                    transmissionGearRatio = reading.ratio,
+                    lastGearUpdateMs = nowMs,
+                    lastAuxUpdateMs = nowMs
+                ) to true
             } ?: (current to false)
 
             else -> current to false

@@ -37,7 +37,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import com.kitt.hud.ui.theme.OrbitronFonts
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -127,6 +129,20 @@ fun resolvePorscheLeftTempState(
     )
 }
 
+/**
+ * Gear selector/indicator display from PID 01A4 actual gear (Roy's 10-speed Explorer).
+ * Honest about A4's limits: gear 0 is park-or-neutral and gear 1 may be reverse, so neither
+ * highlights a selector letter; gears 2..10 can only be Drive. Unknown/stale shows "--".
+ */
+data class GearDisplayState(val selector: String?, val indicatorText: String)
+
+fun resolveGearDisplay(gear: Int?): GearDisplayState = when {
+    gear == null -> GearDisplayState(selector = null, indicatorText = "--")
+    gear in 2..10 -> GearDisplayState(selector = "D", indicatorText = gear.toString())
+    gear == 1 -> GearDisplayState(selector = null, indicatorText = "1")
+    else -> GearDisplayState(selector = null, indicatorText = "--")
+}
+
 /** Everything the canvas needs, already converted to dial fractions and display strings. */
 internal data class PorscheClusterModel(
     val rpmFrac: Float,
@@ -161,7 +177,9 @@ internal data class PorscheClusterModel(
     val statusColor: Color,
     val iatText: String,
     val clockText: String,
-    val voltText: String
+    val voltText: String,
+    val gearSelector: String?,
+    val gearIndicatorText: String
 )
 
 private val COMPASS_POINTS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
@@ -327,10 +345,19 @@ fun PorscheAnalogueCluster(
             else String.format(Locale.US, "IAT %.0f°C", it)
         } ?: "IAT --",
         clockText = clockText(),
-        voltText = telemetry.voltageValue?.let { String.format(Locale.US, "%.1fV", it) } ?: "-- V"
+        voltText = telemetry.voltageValue?.let { String.format(Locale.US, "%.1fV", it) } ?: "-- V",
+        gearSelector = resolveGearDisplay(telemetry.transmissionGear).selector,
+        gearIndicatorText = resolveGearDisplay(telemetry.transmissionGear).indicatorText
     )
 
-    val paint = remember { newClusterPaint() }
+    val context = LocalContext.current
+    val orbitron = remember { OrbitronFonts.load(context) }
+    val paint = remember {
+        // Orbitron for analogue dial numerals/labels (canvas paint + Compose overlays).
+        orbitronTypeface = orbitron.boldTypeface
+        orbitronMediumTypeface = orbitron.mediumTypeface
+        newClusterPaint()
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -402,6 +429,7 @@ fun PorscheAnalogueCluster(
                     color = color,
                     fontSize = with(density) { (sizeU * s).toSp() },
                     fontWeight = FontWeight.Bold,
+                    fontFamily = orbitron.family,
                     maxLines = 1,
                     softWrap = false,
                     textAlign = align
@@ -536,6 +564,7 @@ fun PorscheAnalogueCluster(
                     color = PorscheClusterColors.MfdInfoWhite,
                     fontSize = with(density) { (8.2f * s).toSp() },
                     fontWeight = FontWeight.ExtraBold,
+                    fontFamily = orbitron.family,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -671,13 +700,30 @@ private fun DrawScope.drawMfd(p: Paint, m: PorscheClusterModel) {
         drawLabel(p, m.statusLine2, cx + 3f, cy - 17.5f, 8.2f, PorscheClusterColors.MfdText, scaleX = 1f, bold = false)
     }
 
-    // Gear column: decorative only. A standard OBD-II port does not report the selected gear.
+    // Gear selector (P/R/N/D) with the actual-gear indicator (1..10) below it, from PID 01A4.
+    // The old decorative 6..1 column is gone; "--" and no highlight when gear is unknown,
+    // stale, park/neutral (0) or possibly-reverse (1) — never an invented gear.
     val gearLetters = listOf("P", "R", "N", "D")
-    for (i in 0..5) {
+    for (i in gearLetters.indices) {
         val y = cy - 45.5f + i * 10f
-        drawLabel(p, (6 - i).toString(), cx + 51f, y, 7.6f, Color(0xFF6F7A86), scaleX = 1f, bold = false)
-        if (i < 4) drawLabel(p, gearLetters[i], cx + 62f, y, 7.6f, Color(0xFF6F7A86), scaleX = 1f, bold = false)
+        val selected = m.gearSelector == gearLetters[i]
+        if (selected) {
+            drawCircle(
+                PorscheClusterColors.StatusAmber, radius = 6.5f,
+                center = Offset(cx + 57f, y), style = Stroke(width = 1.4f)
+            )
+        }
+        drawLabel(
+            p, gearLetters[i], cx + 57f, y, 7.6f,
+            if (selected) PorscheClusterColors.WarmHighlight else Color(0xFF6F7A86),
+            scaleX = 1f, bold = selected
+        )
     }
+    drawLabel(
+        p, m.gearIndicatorText, cx + 57f, cy - 1f, 11f,
+        if (m.gearIndicatorText == "--") Color(0xFF6F7A86) else PorscheClusterColors.WarmHighlight,
+        scaleX = 1f
+    )
 
     // Info band
     drawLabel(p, m.iatText, cx - 57.5f, cy + 19f, 7.2f, PorscheClusterColors.MfdInfoWhite, scaleX = 1f, align = Paint.Align.LEFT)
