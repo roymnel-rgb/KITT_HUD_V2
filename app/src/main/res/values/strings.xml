@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">KITT HUD 7</string>
+    <string name="app_name">KITT HUD 6</string>
     <string name="nav_drive">DRIVE</string>
     <string name="nav_vision">VISION AR</string>
     <string name="nav_link">OBD LINK</string>
