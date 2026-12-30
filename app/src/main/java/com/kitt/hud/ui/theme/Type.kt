@@ -21,6 +21,14 @@ val ShareTechMonoFontFamily = FontFamily(
     Font(R.font.share_tech_mono, FontWeight.Bold)
 )
 
+/** Orbitron (SIL OFL 1.1, docs/ORBITRON-OFL.txt) — analogue dial numerals/labels. */
+val OrbitronFontFamily = FontFamily(
+    Font(R.font.orbitron_medium, FontWeight.Medium),
+    Font(R.font.orbitron_bold, FontWeight.Bold),
+    Font(R.font.orbitron_black, FontWeight.ExtraBold),
+    Font(R.font.orbitron_black, FontWeight.Black)
+)
+
 val KittTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = ChakraPetchFontFamily,
@@ -39,9 +47,9 @@ val KittTypography = Typography(
     titleMedium = TextStyle(
         fontFamily = ChakraPetchFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 1.0.sp
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
+        letterSpacing = 0.8.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = ShareTechMonoFontFamily,
@@ -53,29 +61,29 @@ val KittTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = ShareTechMonoFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
         letterSpacing = 0.4.sp
     ),
     labelLarge = TextStyle(
         fontFamily = ChakraPetchFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 1.4.sp
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 1.0.sp
     ),
     labelMedium = TextStyle(
         fontFamily = ShareTechMonoFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 1.0.sp
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.6.sp
     ),
     labelSmall = TextStyle(
         fontFamily = ShareTechMonoFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 10.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.8.sp
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.4.sp
     )
 )
