@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kitt.hud.data.model.ActiveJourneyState
 import com.kitt.hud.data.model.CockpitSettings
 import com.kitt.hud.data.model.CompassState
@@ -83,34 +82,34 @@ fun DriveScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
             .testTag("drive_screen_root")
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Decluttered header (HUD 7): title + essential controls only.
-            // The current road gets its own full-width glanceable strip below.
+            // Compact Top Navigation Header (maximizes space for the permanent K.I.T.T. instrument cluster)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp),
+                    .height(34.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = "K.I.T.T. DRIVE",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = colors.labelAmber,
                         maxLines = 1,
                         softWrap = false
                     )
+
                     if (activeJourney.isRecordingJourney || activeJourney.isRecordingVideo) {
                         val badgeText = when {
                             activeJourney.isRecordingJourney && activeJourney.isRecordingVideo -> "TRIP + VID"
@@ -119,60 +118,120 @@ fun DriveScreen(
                         }
                         Row(
                             modifier = Modifier
-                                .background(colors.ledRedDim, RoundedCornerShape(8.dp))
-                                .border(1.dp, colors.ledRed, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .background(colors.ledRedDim, RoundedCornerShape(6.dp))
+                                .border(1.dp, colors.ledRed, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                                 .testTag("drive_recording_indicator"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.FiberManualRecord,
                                 contentDescription = "Recording active",
                                 tint = colors.ledRed,
-                                modifier = Modifier.size(10.dp)
+                                modifier = Modifier.size(9.dp)
                             )
                             Text(
                                 text = badgeText,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = colors.textPrimary
+                            )
+                        }
+                    }
+
+                    if (navState.isActive) {
+                        val streetLabel = navState.currentStreet.ifBlank { navState.destinationName }
+                        val distText = navState.remainingDistanceText
+                        val timeText = navState.remainingTimeText
+                        val etaText = navState.etaText
+                        Row(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .background(colors.background, RoundedCornerShape(6.dp))
+                                .border(1.dp, colors.navGreenStrip, RoundedCornerShape(6.dp))
+                                .clickable(onClick = onOpenNav)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("drive_header_nav_pill"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = maneuverArrowIcon(navState.maneuver),
+                                contentDescription = navState.maneuver.name,
+                                tint = colors.textPrimary,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .testTag("drive_nav_maneuver_icon")
+                            )
+                            if (streetLabel.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .background(colors.navGreenStrip, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = streetLabel.uppercase(java.util.Locale.US),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .basicMarquee()
+                                            .testTag("drive_scrolling_street_name")
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "$distText • $timeText • ETA $etaText",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
                 }
 
-                // Right header controls: gauge mode (icon only), mute, mic, comm status
+                // Right header controls: Mode selector, Voice mute, Voice mic, Comm status
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .background(colors.panelSurface, RoundedCornerShape(8.dp))
-                            .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
+                            .height(32.dp)
+                            .background(colors.panelSurface, RoundedCornerShape(6.dp))
+                            .border(1.dp, colors.panelBorder, RoundedCornerShape(6.dp))
                             .clickable(onClick = onToggleGaugeMode)
+                            .padding(horizontal = 8.dp)
                             .testTag("drive_gauge_mode_toggle"),
-                        contentAlignment = Alignment.Center
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Speed,
-                            contentDescription = "Switch digital or analogue gauges (now ${settings.gaugeMode.label})",
+                            contentDescription = "Switch digital or analogue gauges",
                             tint = colors.labelAmber,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = settings.gaugeMode.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.labelAmber
                         )
                     }
+
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(32.dp)
                             .background(
                                 if (settings.voiceMuted) colors.ledRedDim else colors.panelSurface,
-                                RoundedCornerShape(8.dp)
+                                RoundedCornerShape(6.dp)
                             )
                             .border(
                                 1.dp,
                                 if (settings.voiceMuted) colors.ledRed else colors.panelBorder,
-                                RoundedCornerShape(8.dp)
+                                RoundedCornerShape(6.dp)
                             )
                             .clickable(onClick = onToggleMute)
                             .testTag("drive_voice_mute_button"),
@@ -182,20 +241,21 @@ fun DriveScreen(
                             imageVector = if (settings.voiceMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                             contentDescription = "Toggle voice mute",
                             tint = if (settings.voiceMuted) colors.ledRed else colors.ledGreen,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
+
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(32.dp)
                             .background(
                                 if (voiceState.isListening) colors.ledGreenDim else colors.panelSurface,
-                                RoundedCornerShape(8.dp)
+                                RoundedCornerShape(6.dp)
                             )
                             .border(
                                 1.dp,
                                 if (voiceState.isListening) colors.ledGreen else colors.panelBorder,
-                                RoundedCornerShape(8.dp)
+                                RoundedCornerShape(6.dp)
                             )
                             .clickable(onClick = onVoiceCommandTap)
                             .testTag("drive_voice_mic_button"),
@@ -205,63 +265,14 @@ fun DriveScreen(
                             imageVector = Icons.Filled.Mic,
                             contentDescription = "Hands-free voice command",
                             tint = if (voiceState.isListening) colors.ledGreen else colors.ledRed,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
+
                     VehicleCommStatusPill(
                         obdState = obdDiagnostics.connectionState,
                         gpsFix = gpsState.hasFix,
                         onClick = onOpenObdLink
-                    )
-                }
-            }
-
-            // Current-road strip: full width, 22sp road name readable at dash distance.
-            // (Was a 10sp label squeezed beside the title — Roy's main DRIVE gripe.)
-            if (navState.isActive) {
-                val streetLabel = navState.currentStreet.ifBlank { navState.destinationName }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .background(colors.panelSurface, RoundedCornerShape(10.dp))
-                        .border(1.dp, colors.navGreenStrip, RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenNav)
-                        .padding(horizontal = 14.dp)
-                        .testTag("drive_header_nav_pill"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = maneuverArrowIcon(navState.maneuver),
-                        contentDescription = navState.maneuver.name,
-                        tint = colors.navGreenStrip,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .testTag("drive_nav_maneuver_icon")
-                    )
-                    if (streetLabel.isNotBlank()) {
-                        Text(
-                            text = streetLabel.uppercase(java.util.Locale.US),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .weight(1f)
-                                .basicMarquee()
-                                .testTag("drive_scrolling_street_name")
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                    Text(
-                        text = "${navState.remainingDistanceText} • ${navState.remainingTimeText} • ETA ${navState.etaText}",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textMuted,
-                        maxLines = 1,
-                        softWrap = false
                     )
                 }
             }
@@ -327,13 +338,13 @@ private fun VehicleCommStatusPill(
     val colors = LocalKittColors.current
     val (label, dotColor, borderColor) = when (obdState) {
         ObdConnectionState.CONNECTED -> Triple("OBD-II ONLINE", colors.ledGreen, colors.ledGreen)
-        ObdConnectionState.SCANNING -> Triple("SCANNING", colors.ledAmber, colors.ledAmber)
+        ObdConnectionState.SCANNING -> Triple("LOOKING FOR ADAPTER", colors.ledAmber, colors.ledAmber)
         ObdConnectionState.CONNECTING,
         ObdConnectionState.INITIALIZING,
         ObdConnectionState.ECU_PROBING,
         ObdConnectionState.RECONNECTING -> Triple(obdState.label, colors.ledAmber, colors.ledAmber)
         else -> if (gpsFix) {
-            Triple("GPS ONLY", colors.ledAmber, colors.ledAmber)
+            Triple("OBD OFFLINE • GPS", colors.ledAmber, colors.ledAmber)
         } else {
             Triple("VEHICLE OFFLINE", colors.ledRed, colors.panelBorderBright)
         }
@@ -341,9 +352,9 @@ private fun VehicleCommStatusPill(
 
     Row(
         modifier = Modifier
-            .height(40.dp)
-            .background(colors.panelSurface, RoundedCornerShape(8.dp))
-            .border(1.dp, borderColor.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+            .height(32.dp)
+            .background(colors.panelSurface, RoundedCornerShape(6.dp))
+            .border(1.dp, borderColor.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp)
             .testTag("drive_comm_status_pill"),
@@ -357,7 +368,7 @@ private fun VehicleCommStatusPill(
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color = colors.textPrimary
         )
         Spacer(modifier = Modifier.width(1.dp))
