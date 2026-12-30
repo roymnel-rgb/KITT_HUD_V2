@@ -141,25 +141,32 @@ fun DriveScreen(
                     }
                 }
 
-                // Right header controls: gauge mode (icon only), mute, mic, comm status
+                // Right header controls: gauge mode (labelled, as in the real cluster), mute, mic, comm status
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
+                            .height(40.dp)
                             .background(colors.panelSurface, RoundedCornerShape(8.dp))
                             .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
                             .clickable(onClick = onToggleGaugeMode)
+                            .padding(horizontal = 12.dp)
                             .testTag("drive_gauge_mode_toggle"),
-                        contentAlignment = Alignment.Center
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Speed,
                             contentDescription = "Switch digital or analogue gauges (now ${settings.gaugeMode.label})",
                             tint = colors.labelAmber,
                             modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = settings.gaugeMode.label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colors.labelAmber
                         )
                     }
                     Box(
