@@ -30,7 +30,7 @@ object OrbitronFonts {
             cached?.let { return it }
             val loaded = try {
                 // Robolectric's font shadows cannot load file fonts; use defaults there.
-                if (true) // TEMP bisect {
+                if (Build.FINGERPRINT?.contains("robolectric", ignoreCase = true) == true) {
                     throw IllegalStateException("Robolectric")
                 }
                 val medium = decode(context, "orbitron_medium")
