@@ -1,6 +1,7 @@
 package com.kitt.hud.ui.theme
 
 import android.content.Context
+import android.os.Build
 import android.graphics.Typeface
 import android.util.Base64
 import androidx.compose.ui.text.font.Font
@@ -28,6 +29,10 @@ object OrbitronFonts {
         synchronized(this) {
             cached?.let { return it }
             val loaded = try {
+                // Robolectric's font shadows cannot load file fonts; use defaults there.
+                if (Build.FINGERPRINT?.contains("robolectric", ignoreCase = true) == true) {
+                    throw IllegalStateException("Robolectric")
+                }
                 val medium = decode(context, "orbitron_medium")
                 val bold = decode(context, "orbitron_bold")
                 val black = decode(context, "orbitron_black")
