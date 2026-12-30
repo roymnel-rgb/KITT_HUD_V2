@@ -682,7 +682,14 @@ private fun DrawScope.drawMfd(p: Paint, m: PorscheClusterModel) {
         drawLabel(p, m.statusLine2, cx + 3f, cy - 17.5f, 10.5f, PorscheClusterColors.MfdText, scaleX = 1f, bold = false)
     }
 
-    // HUD 7 declutter: decorative fake gear column removed (OBD-II does not report gear).
+    // Gear column: decorative only. A standard OBD-II port does not report the selected gear.
+    // Kept at Roy's request — analogue layout stays as-is; only Orbitron + slightly larger text.
+    val gearLetters = listOf("P", "R", "N", "D")
+    for (i in 0..5) {
+        val y = cy - 45.5f + i * 10f
+        drawLabel(p, (6 - i).toString(), cx + 51f, y, 8.6f, Color(0xFF6F7A86), scaleX = 1f, bold = false)
+        if (i < 4) drawLabel(p, gearLetters[i], cx + 62f, y, 8.6f, Color(0xFF6F7A86), scaleX = 1f, bold = false)
+    }
 
     // Info band
     drawLabel(p, m.iatText, cx - 57.5f, cy + 19f, 9.4f, PorscheClusterColors.MfdInfoWhite, scaleX = 1f, align = Paint.Align.LEFT)
