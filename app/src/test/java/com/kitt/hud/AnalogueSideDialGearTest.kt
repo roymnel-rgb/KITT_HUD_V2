@@ -85,8 +85,8 @@ class AnalogueSideDialGearTest {
 
     @Test
     fun supportedBitmapChainReachesA4() {
-        // 01A0 bitmap: first bit set = PID A1, fourth bit = PID A4 -> 0x10 in first byte
-        val supported = ObdProtocolParser.parseSupportedPids("41A010000000", "01A0")
+        // 01A0 bitmap: bit7 = PID A1 (0x80), bit4 = PID A4 (0x10) -> 0x90 in first byte
+        val supported = ObdProtocolParser.parseSupportedPids("41A090000000", "01A0")
         assertTrue("01A4" in supported)
         assertTrue("01A1" in supported)
     }
