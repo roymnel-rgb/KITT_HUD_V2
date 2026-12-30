@@ -104,6 +104,24 @@ internal object PorscheLayout {
     fun faceRadius(g: DialGeom): Float = g.r - g.r * 0.105f
 }
 
+/**
+ * Side-dial scale arc (Roy, 2026-12-30): needle rests almost at the bottom of the dial and
+ * sweeps up the visible outer side to the top — clockwise on the left dial, counter-clockwise
+ * on the right — so needle and markings sit on the crescent not hidden behind the main dials.
+ * Angles use screen convention (0 = east, 90 = south, 180 = west, 270 = north).
+ */
+data class SideDialArc(val startDeg: Float, val sweepDeg: Float)
+
+fun sideDialArc(isLeft: Boolean): SideDialArc =
+    if (isLeft) SideDialArc(startDeg = 115f, sweepDeg = 130f)
+    else SideDialArc(startDeg = 65f, sweepDeg = -130f)
+
+/** Needle angle for a side dial; fraction is clamped so the needle never leaves the scale. */
+fun sideDialNeedleAngle(isLeft: Boolean, fraction: Float): Float {
+    val arc = sideDialArc(isLeft)
+    return arc.startDeg + arc.sweepDeg * fraction.coerceIn(0f, 1f)
+}
+
 private val CHROME: Array<Pair<Float, Color>> = arrayOf(
     0.00f to Color(0xFF6E7888), 0.12f to Color(0xFF454D5C), 0.25f to Color(0xFF5C6677),
     0.38f to Color(0xFFA9B5C8), 0.50f to Color(0xFFC6D1E0), 0.62f to Color(0xFFE0E8F2),
@@ -357,8 +375,9 @@ internal fun DrawScope.drawMainDial(
 }
 
 /**
- * Far-left / far-right dial. The needle pivot sits low and toward the outer edge (measured), so only
- * the outer crescent of the scale shows from behind the big dials, exactly like the photo.
+ * Far-left / far-right dial. The needle pivot sits low and toward the outer edge (measured), and
+ * the scale arc runs up the visible outer crescent: rest near the bottom, full scale near the top
+ * (clockwise on the left, counter-clockwise on the right), clear of the overlapping main dials.
  */
 internal fun DrawScope.drawSideDial(
     g: DialGeom,
@@ -374,33 +393,35 @@ internal fun DrawScope.drawSideDial(
     drawDialBezel(c, g.r, g.r * 0.10f, faceBrush(c, g.r * 0.9f, tinted = true))
     val clip = Path().apply { addOval(Rect(center = c, radius = g.r * 0.9f)) }
     clipPath(clip) {
-        val pivot = Offset(g.x + (if (isLeft) -0.39f else 0.39f) * g.r, g.y + 0.355f * g.r)
-        val a0 = if (isLeft) 248f else 250f
-        val span = 66f
-        for (i in 0..6) {
-            val deg = a0 + span * i / 6f
-            val major = i % 3 == 0
-            val isHot = hot && i >= 5
+        val pivot = Offset(g.x + (if (isLeft) -0.25f else 0.25f) * g.r, g.y + 0.17f * g.r)
+        val arc = sideDialArc(isLeft)
+        for (i in 0..12) {
+            val deg = arc.startDeg + arc.sweepDeg * i / 12f
+            val major = i % 6 == 0
+            val isHot = hot && i >= 11
             val color = if (isHot) PorscheClusterColors.TickHot else if (major) PorscheClusterColors.TickAmber else PorscheClusterColors.WarmTickMinor
             drawLine(
-                color, pointAt(pivot, if (major) 36f else 39.5f, deg), pointAt(pivot, 45f, deg),
+                color, pointAt(pivot, if (major) 30f else 33.5f, deg), pointAt(pivot, 38f, deg),
                 strokeWidth = if (major) 2.2f else 1.2f
             )
         }
-        listOf(0, 3, 6).forEachIndexed { k, i ->
-            val a = rad(a0 + span * i / 6f)
+        listOf(0, 6, 12).forEachIndexed { k, i ->
+            val a = rad(arc.startDeg + arc.sweepDeg * i / 12f)
             if (k < labels.size) {
                 drawLabel(
-                    p, labels[k], pivot.x + 55f * cos(a), pivot.y + 53f * sin(a), 6.2f,
+                    p, labels[k], pivot.x + 27f * cos(a), pivot.y + 27f * sin(a), 6.2f,
                     PorscheClusterColors.WarmNumerals, scaleX = 1.05f
                 )
             }
         }
         drawLabel(
-            p, caption, pivot.x + (if (isLeft) 30f else -30f), pivot.y + 8f, 5.2f,
+            p, caption, pivot.x + (if (isLeft) 18f else -18f), pivot.y + 34f, 5.2f,
             PorscheClusterColors.CaptionIvory, scaleX = 1.05f
         )
-        drawMiniNeedle(pivot, a0 + span * (if (available) fraction else 0f), len = 44f, hubR = 8.5f, tail = 12f, available = available)
+        drawMiniNeedle(
+            pivot, sideDialNeedleAngle(isLeft, if (available) fraction else 0f),
+            len = 37f, hubR = 8.5f, tail = 12f, available = available
+        )
     }
 }
 
