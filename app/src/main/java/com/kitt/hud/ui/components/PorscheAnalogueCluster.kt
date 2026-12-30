@@ -39,9 +39,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.core.content.res.ResourcesCompat
-import com.kitt.hud.R
-import com.kitt.hud.ui.theme.OrbitronFontFamily
+import com.kitt.hud.ui.theme.OrbitronFonts
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -335,10 +333,11 @@ fun PorscheAnalogueCluster(
     )
 
     val context = LocalContext.current
+    val orbitron = remember { OrbitronFonts.load(context) }
     val paint = remember {
         // Orbitron for analogue dial numerals/labels (canvas paint + Compose overlays).
-        orbitronTypeface = ResourcesCompat.getFont(context, R.font.orbitron_bold)
-        orbitronMediumTypeface = ResourcesCompat.getFont(context, R.font.orbitron_medium)
+        orbitronTypeface = orbitron.boldTypeface
+        orbitronMediumTypeface = orbitron.mediumTypeface
         newClusterPaint()
     }
 
@@ -412,7 +411,7 @@ fun PorscheAnalogueCluster(
                     color = color,
                     fontSize = with(density) { (sizeU * s).toSp() },
                     fontWeight = FontWeight.Bold,
-                    fontFamily = OrbitronFontFamily,
+                    fontFamily = orbitron.family,
                     maxLines = 1,
                     softWrap = false,
                     textAlign = align
@@ -547,7 +546,7 @@ fun PorscheAnalogueCluster(
                     color = PorscheClusterColors.MfdInfoWhite,
                     fontSize = with(density) { (11f * s).toSp() },
                     fontWeight = FontWeight.ExtraBold,
-                    fontFamily = OrbitronFontFamily,
+                    fontFamily = orbitron.family,
                     maxLines = 1,
                     softWrap = false
                 )
