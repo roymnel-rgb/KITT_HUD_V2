@@ -18,7 +18,7 @@ import org.junit.Test
  * visible outer side (left clockwise, right counter-clockwise); gear comes from PID 01A4 with
  * an honest "--" fallback. Screen angles: 0=east, 90=south, 180=west, 270=north.
  */
-class AnalogueSideDialGearChecks { // TEMP disabled for CI bisect
+class AnalogueSideDialGearTest {
 
     @Test
     fun leftDialRestsNearBottomAndSweepsClockwiseToTop() {
