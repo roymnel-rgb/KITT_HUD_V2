@@ -110,14 +110,14 @@ internal object PorscheLayout {
  * on the right — so needle and markings sit on the crescent not hidden behind the main dials.
  * Angles use screen convention (0 = east, 90 = south, 180 = west, 270 = north).
  */
-internal data class SideDialArc(val startDeg: Float, val sweepDeg: Float)
+data class SideDialArc(val startDeg: Float, val sweepDeg: Float)
 
-internal fun sideDialArc(isLeft: Boolean): SideDialArc =
+fun sideDialArc(isLeft: Boolean): SideDialArc =
     if (isLeft) SideDialArc(startDeg = 115f, sweepDeg = 130f)
     else SideDialArc(startDeg = 65f, sweepDeg = -130f)
 
 /** Needle angle for a side dial; fraction is clamped so the needle never leaves the scale. */
-internal fun sideDialNeedleAngle(isLeft: Boolean, fraction: Float): Float {
+fun sideDialNeedleAngle(isLeft: Boolean, fraction: Float): Float {
     val arc = sideDialArc(isLeft)
     return arc.startDeg + arc.sweepDeg * fraction.coerceIn(0f, 1f)
 }
