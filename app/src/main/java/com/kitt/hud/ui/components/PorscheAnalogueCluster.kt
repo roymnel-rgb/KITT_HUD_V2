@@ -37,7 +37,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import com.kitt.hud.ui.theme.OrbitronFonts
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -330,7 +332,14 @@ fun PorscheAnalogueCluster(
         voltText = telemetry.voltageValue?.let { String.format(Locale.US, "%.1fV", it) } ?: "-- V"
     )
 
-    val paint = remember { newClusterPaint() }
+    val context = LocalContext.current
+    val orbitron = remember { OrbitronFonts.load(context) }
+    val paint = remember {
+        // Orbitron for analogue dial numerals/labels (canvas paint + Compose overlays).
+        orbitronTypeface = orbitron.boldTypeface
+        orbitronMediumTypeface = orbitron.mediumTypeface
+        newClusterPaint()
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -402,6 +411,7 @@ fun PorscheAnalogueCluster(
                     color = color,
                     fontSize = with(density) { (sizeU * s).toSp() },
                     fontWeight = FontWeight.Bold,
+                    fontFamily = orbitron.family,
                     maxLines = 1,
                     softWrap = false,
                     textAlign = align
@@ -443,7 +453,7 @@ fun PorscheAnalogueCluster(
             Text(
                 text = driveDisplay.rpm?.toString() ?: "N/A",
                 color = if (rpmAvailable) PorscheClusterColors.WarmHighlight else PorscheClusterColors.MutedLabel,
-                fontSize = with(density) { (6.4f * s).toSp() },
+                fontSize = with(density) { (8.6f * s).toSp() },
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 modifier = Modifier.testTag("analogue_rpm_readout")
@@ -473,7 +483,7 @@ fun PorscheAnalogueCluster(
                 Text(
                     text = text,
                     color = if (available) PorscheClusterColors.WarmHighlight else PorscheClusterColors.MutedLabel,
-                    fontSize = with(density) { (6.0f * s).toSp() },
+                    fontSize = with(density) { (8.2f * s).toSp() },
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
@@ -497,7 +507,7 @@ fun PorscheAnalogueCluster(
         }
         UText(
             text = driveDisplay.speedSource.label,
-            leftU = cx - 33f, centerYU = cy - 4f, widthU = 72f, sizeU = 4.8f, color = srcColor,
+            leftU = cx - 33f, centerYU = cy - 4f, widthU = 72f, sizeU = 6.6f, color = srcColor,
             textModifier = Modifier.clickable(onClick = onOpenObdLink).testTag("speed_source_indicator")
         )
 
@@ -507,7 +517,7 @@ fun PorscheAnalogueCluster(
         } ?: "HDG N/A"
         UText(
             text = compassText,
-            leftU = cx - 80f, centerYU = cy + 4f, widthU = 36f, sizeU = 4.6f,
+            leftU = cx - 80f, centerYU = cy + 4f, widthU = 36f, sizeU = 6.4f,
             color = PorscheClusterColors.MfdTextDim,
             textModifier = Modifier.testTag("analogue_mfd_compass")
         )
@@ -534,8 +544,9 @@ fun PorscheAnalogueCluster(
                 Text(
                     text = speedText,
                     color = PorscheClusterColors.MfdInfoWhite,
-                    fontSize = with(density) { (8.2f * s).toSp() },
+                    fontSize = with(density) { (11f * s).toSp() },
                     fontWeight = FontWeight.ExtraBold,
+                    fontFamily = orbitron.family,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -543,7 +554,7 @@ fun PorscheAnalogueCluster(
             Text(
                 text = unit.label.lowercase(Locale.US),
                 color = Color(0xFFF0A030),
-                fontSize = with(density) { (4.4f * s).toSp() },
+                fontSize = with(density) { (6.2f * s).toSp() },
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 modifier = Modifier.padding(start = with(density) { (1.5f * s).toDp() })
@@ -557,7 +568,7 @@ fun PorscheAnalogueCluster(
         } ?: "RNG N/A"
         UText(
             text = rangeStr,
-            leftU = cx - 57.5f, centerYU = cy + 32.5f, widthU = 46f, sizeU = 6.2f,
+            leftU = cx - 57.5f, centerYU = cy + 32.5f, widthU = 46f, sizeU = 8.0f,
             color = if (driveDisplay.estimatedRangeMiles != null) PorscheClusterColors.MfdInfoWhite else PorscheClusterColors.MutedLabel,
             align = TextAlign.Start,
             textModifier = Modifier.testTag("analogue_mfd_range")
@@ -565,7 +576,7 @@ fun PorscheAnalogueCluster(
         val distVal = if (isImperial) driveDisplay.tripDistanceMiles else driveDisplay.tripDistanceMiles * 1.60934
         UText(
             text = String.format(Locale.US, "TRP %.1f %s", distVal, unit.distanceLabel),
-            leftU = cx + 22f, centerYU = cy + 32.5f, widthU = 48f, sizeU = 6.2f,
+            leftU = cx + 22f, centerYU = cy + 32.5f, widthU = 48f, sizeU = 8.0f,
             color = PorscheClusterColors.MfdInfoWhite,
             align = TextAlign.End,
             textModifier = Modifier.testTag("analogue_mfd_trip")
@@ -596,7 +607,7 @@ fun PorscheAnalogueCluster(
                     Text(
                         text = navState.currentStreet.ifBlank { navState.destinationName }.ifBlank { "NAV ACTIVE" },
                         color = Color.White,
-                        fontSize = with(density) { (6.4f * s).toSp() },
+                        fontSize = with(density) { (8.6f * s).toSp() },
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -606,7 +617,7 @@ fun PorscheAnalogueCluster(
                             .filter { it.isNotBlank() && it != "---" && it != "--:--" }
                             .joinToString("  •  "),
                         color = PorscheClusterColors.WarmNumerals,
-                        fontSize = with(density) { (5.6f * s).toSp() },
+                        fontSize = with(density) { (7.4f * s).toSp() },
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -625,12 +636,12 @@ internal fun DrawScope.drawPorscheCluster(m: PorscheClusterModel, p: Paint) {
     drawMainDial(
         PorscheLayout.TACH, p, listOf("0", "1", "2", "3", "4", "5", "6", "7", "8"),
         majorSteps = 8, minorPer = 4, hotFrom = m.redlineFrac,
-        fraction = m.rpmFrac, caption = "1/MIN X1000", numeralSize = 13.5f, available = m.rpmAvailable
+        fraction = m.rpmFrac, caption = "1/MIN X1000", numeralSize = 16.5f, available = m.rpmAvailable
     )
     drawMainDial(
         PorscheLayout.SPEEDO, p, m.speedLabels,
         majorSteps = m.speedSteps, minorPer = m.speedMinor, hotFrom = null,
-        fraction = m.speedFrac, caption = m.speedCaption, numeralSize = 10.6f, available = m.speedAvailable
+        fraction = m.speedFrac, caption = m.speedCaption, numeralSize = 13.2f, available = m.speedAvailable
     )
 }
 
@@ -651,9 +662,9 @@ private fun DrawScope.drawMfd(p: Paint, m: PorscheClusterModel) {
     drawRect(Color(0xFF8A93A3), Offset(cx - 69f, cy + 9.2f), Size(139f, 0.9f))
 
     // Compass column
-    drawLabel(p, m.compassLeft, cx - 76.5f, cy - 22f, 5.4f, PorscheClusterColors.MfdTextDim, scaleX = 1f)
-    drawLabel(p, m.compassCenter, cx - 62f, cy - 22f, 10.5f, Color(0xFFE8F2F8), scaleX = 1f)
-    drawLabel(p, m.compassRight, cx - 47.5f, cy - 22f, 5.4f, PorscheClusterColors.MfdTextDim, scaleX = 1f)
+    drawLabel(p, m.compassLeft, cx - 76.5f, cy - 22f, 7.2f, PorscheClusterColors.MfdTextDim, scaleX = 1f)
+    drawLabel(p, m.compassCenter, cx - 62f, cy - 22f, 13f, Color(0xFFE8F2F8), scaleX = 1f)
+    drawLabel(p, m.compassRight, cx - 47.5f, cy - 22f, 7.2f, PorscheClusterColors.MfdTextDim, scaleX = 1f)
     drawPath(
         Path().apply {
             moveTo(cx - 62f, cy - 14f); lineTo(cx - 67f, cy - 1f); lineTo(cx - 62f, cy - 4.5f)
@@ -667,22 +678,16 @@ private fun DrawScope.drawMfd(p: Paint, m: PorscheClusterModel) {
         val ring = Offset(cx + 3f, cy - 52f)
         drawCircle(m.statusColor, radius = 12f, center = ring, style = Stroke(width = 2.6f))
         drawCircle(m.statusColor.copy(alpha = 0.35f), radius = 4.5f, center = ring)
-        drawLabel(p, m.statusLine1, cx + 3f, cy - 28.5f, 8.2f, PorscheClusterColors.MfdText, scaleX = 1f, bold = false)
-        drawLabel(p, m.statusLine2, cx + 3f, cy - 17.5f, 8.2f, PorscheClusterColors.MfdText, scaleX = 1f, bold = false)
+        drawLabel(p, m.statusLine1, cx + 3f, cy - 28.5f, 10.5f, PorscheClusterColors.MfdText, scaleX = 1f, bold = false)
+        drawLabel(p, m.statusLine2, cx + 3f, cy - 17.5f, 10.5f, PorscheClusterColors.MfdText, scaleX = 1f, bold = false)
     }
 
-    // Gear column: decorative only. A standard OBD-II port does not report the selected gear.
-    val gearLetters = listOf("P", "R", "N", "D")
-    for (i in 0..5) {
-        val y = cy - 45.5f + i * 10f
-        drawLabel(p, (6 - i).toString(), cx + 51f, y, 7.6f, Color(0xFF6F7A86), scaleX = 1f, bold = false)
-        if (i < 4) drawLabel(p, gearLetters[i], cx + 62f, y, 7.6f, Color(0xFF6F7A86), scaleX = 1f, bold = false)
-    }
+    // HUD 7 declutter: decorative fake gear column removed (OBD-II does not report gear).
 
     // Info band
-    drawLabel(p, m.iatText, cx - 57.5f, cy + 19f, 7.2f, PorscheClusterColors.MfdInfoWhite, scaleX = 1f, align = Paint.Align.LEFT)
-    drawLabel(p, m.clockText, cx + 68f, cy + 19f, 7.6f, PorscheClusterColors.MfdInfoWhite, scaleX = 1f, align = Paint.Align.RIGHT)
-    drawLabel(p, m.voltText, cx - 5f, cy + 31f, 4.8f, PorscheClusterColors.MfdAmber, scaleX = 1f)
+    drawLabel(p, m.iatText, cx - 57.5f, cy + 19f, 9.4f, PorscheClusterColors.MfdInfoWhite, scaleX = 1f, align = Paint.Align.LEFT)
+    drawLabel(p, m.clockText, cx + 68f, cy + 19f, 9.8f, PorscheClusterColors.MfdInfoWhite, scaleX = 1f, align = Paint.Align.RIGHT)
+    drawLabel(p, m.voltText, cx - 5f, cy + 31f, 6.8f, PorscheClusterColors.MfdAmber, scaleX = 1f)
 
     // Twin mini gauges (coolant left, fuel right)
     drawMiniGauge(p, Offset(cx - 43.75f, cy + 83f), m.coolantMinLabel, m.coolantMaxLabel, m.coolantFrac) {
