@@ -225,15 +225,8 @@ fun ArHudStrip(
             .testTag("ar_hud_strip"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Route line like a factory HUD: distance to the turn | ETA | distance left, with a thin guide line.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(navState.nextTurnDistanceText, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = glow,
-                modifier = Modifier.testTag("ar_next_turn_distance"))
-            Box(Modifier.width(150.dp).height(2.dp).background(Brush.horizontalGradient(listOf(ArCyan, ArCyan.copy(alpha = 0.1f)))))
-            Text(navState.etaText, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = glow)
-            Box(Modifier.width(60.dp).height(2.dp).background(Brush.horizontalGradient(listOf(ArCyan.copy(alpha = 0.1f), ArCyan))))
-            Text("${navState.remainingTimeText} · ${navState.remainingDistanceText}", color = Color(0xFFD5E4EE), fontSize = 14.sp, style = glow)
-        }
+        // HUD 7 declutter: turn distance / ETA / remaining live in the reference cards;
+        // this strip keeps only maneuver, instruction, speed and limit.
         Row(
             modifier = Modifier.padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -247,8 +240,8 @@ fun ArHudStrip(
             )
             Text(
                 navState.nextInstruction.ifBlank { navState.currentStreet },
-                color = Color(0xFFE3EEF5), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, style = glow,
-                modifier = Modifier.width(170.dp)
+                color = Color(0xFFE3EEF5), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = glow,
+                modifier = Modifier.width(240.dp)
             )
             if (speedLimit != null) SpeedLimitSign(speedLimit)
             Row(verticalAlignment = Alignment.Bottom) {
