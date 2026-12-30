@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +29,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
@@ -38,8 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kitt.hud.data.model.NavState
 import com.kitt.hud.engine.ar.DevicePose
-import com.kitt.hud.engine.route.ArChevronScreen
+import com.kitt.hud.data.model.ManeuverType
 import com.kitt.hud.engine.route.ArChevronShape
+import com.kitt.hud.engine.route.ArMarkerScreen
+import com.kitt.hud.engine.route.ArRoadPaint
 import com.kitt.hud.engine.route.ArProjector
 import com.kitt.hud.engine.route.ArRoutePlanner
 import com.kitt.hud.engine.route.LatLng
@@ -50,53 +57,77 @@ private val ArCyanBright = Color(0xFFB8F0FF)
 private val ArCyanDeep = Color(0xFF0A72B8)
 private val HudBg = Color(0xE6070B10)
 
+private val RibbonBlue = Color(0xFF1B2FE0)
+private val RibbonBlueLight = Color(0xFF4D6BFF)
+private val TriangleBlue = Color(0xFF8FB0FF)
+private val ChevronCyan = Color(0xFF00A9CE)
+
 /**
- * Draws chevrons whose outline points are fractions (0..1) of the canvas, styled like a factory AR head-up
- * display: translucent glassy cyan with a soft glow and a bright leading edge. Far ones fade out.
+ * Reference-look road paint (Roy's reference image): a wide translucent royal-blue lane
+ * ribbon painted on the road with lighter direction triangles embedded in it, and bold
+ * filled cyan chevrons along its left edge. Polygons are ground-plane projections, so
+ * perspective and curve-following are inherent; alpha fades with distance. One Path is
+ * reused for every polygon to keep the draw loop allocation-light.
  */
-fun DrawScope.drawArChevrons(chevrons: List<ArChevronScreen>) {
-    // Far to near so close chevrons overlap distant ones.
-    for (c in chevrons.sortedByDescending { it.distanceM }) {
-        if (c.outline.size < 3) continue
-        val path = Path()
-        c.outline.forEachIndexed { i, (fx, fy) ->
+fun DrawScope.drawArMarkers(markers: List<ArMarkerScreen>) {
+    val path = Path()
+    fun polygon(points: List<Pair<Float, Float>>): Boolean {
+        if (points.size < 3) return false
+        path.reset()
+        points.forEachIndexed { i, (fx, fy) ->
             val x = fx * size.width
             val y = fy * size.height
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
-        val fade = (1.0 - c.distanceM / 95.0).coerceIn(0.15, 1.0).toFloat()
-        val minX = c.outline.minOf { it.first } * size.width
-        val maxX = c.outline.maxOf { it.first } * size.width
-        val minY = c.outline.minOf { it.second } * size.height
-        val maxY = c.outline.maxOf { it.second } * size.height
-        // Soft outer glow.
-        drawPath(path, ArCyan.copy(alpha = 0.18f * fade), style = Stroke(width = 14f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-        drawPath(path, ArCyan.copy(alpha = 0.30f * fade), style = Stroke(width = 6f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-        // Glassy body: lighter on top, deeper at the base, translucent so the road shows through.
-        drawPath(
-            path = path,
-            brush = Brush.verticalGradient(
-                colors = listOf(ArCyanBright.copy(alpha = 0.80f * fade), ArCyan.copy(alpha = 0.62f * fade), ArCyanDeep.copy(alpha = 0.50f * fade)),
-                startY = minY, endY = maxY.coerceAtLeast(minY + 1f)
+        return true
+    }
+    // Far to near so close paint overlaps distant paint.
+    for (m in markers.sortedByDescending { it.distanceM }) {
+        val fade = (0.22f + 0.78f * (1.0 - m.distanceM / 95.0).coerceIn(0.0, 1.0)).toFloat()
+        // Lane ribbon segment.
+        if (polygon(m.ribbon)) {
+            val minY = m.ribbon.minOf { it.second } * size.height
+            val maxY = m.ribbon.maxOf { it.second } * size.height
+            drawPath(
+                path = path,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        RibbonBlueLight.copy(alpha = 0.55f * fade),
+                        RibbonBlue.copy(alpha = 0.82f * fade)
+                    ),
+                    startY = minY, endY = maxY.coerceAtLeast(minY + 1f)
+                )
             )
-        )
-        // Specular sweep across the chevron.
-        drawPath(
-            path = path,
-            brush = Brush.horizontalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.0f), Color.White.copy(alpha = 0.28f * fade), Color.White.copy(alpha = 0.0f)),
-                startX = minX, endX = maxX.coerceAtLeast(minX + 1f)
-            )
-        )
-        drawPath(path, Color.White.copy(alpha = 0.65f * fade), style = Stroke(width = 1.8f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            // Bright painted edges (near-left -> far-left, near-right -> far-right).
+            if (m.ribbon.size == 4) {
+                val edge = RibbonBlueLight.copy(alpha = 0.75f * fade)
+                val w = (size.width * 0.004f).coerceIn(1.5f, 5f)
+                drawLine(edge, Offset(m.ribbon[0].first * size.width, m.ribbon[0].second * size.height),
+                    Offset(m.ribbon[3].first * size.width, m.ribbon[3].second * size.height), w, StrokeCap.Round)
+                drawLine(edge, Offset(m.ribbon[1].first * size.width, m.ribbon[1].second * size.height),
+                    Offset(m.ribbon[2].first * size.width, m.ribbon[2].second * size.height), w, StrokeCap.Round)
+            }
+        }
+        // Embedded direction triangle.
+        if (polygon(m.triangle)) {
+            drawPath(path, TriangleBlue.copy(alpha = 0.55f * fade))
+        }
+        // Bold filled cyan chevron on the left edge.
+        if (polygon(m.chevron)) {
+            drawPath(path, ChevronCyan.copy(alpha = 0.16f * fade),
+                style = Stroke(width = 10f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            drawPath(path, ChevronCyan.copy(alpha = 0.94f * fade))
+            drawPath(path, Color.White.copy(alpha = 0.35f * fade),
+                style = Stroke(width = 1.5f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
     }
 }
 
-/** Overlay for ARCore mode: chevrons were already projected by the Geospatial session. */
+/** Overlay for ARCore mode: markers were already projected by the Geospatial session. */
 @Composable
-fun ArChevronCanvas(chevrons: List<ArChevronScreen>, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.fillMaxSize().testTag("ar_chevron_canvas")) { drawArChevrons(chevrons) }
+fun ArMarkerCanvas(markers: List<ArMarkerScreen>, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.fillMaxSize().testTag("ar_marker_canvas")) { drawArMarkers(markers) }
 }
 
 /**
@@ -110,24 +141,54 @@ fun SensorArOverlay(
     camera: LatLng?,
     targets: List<ArRoutePlanner.ChevronPose>,
     window: ViewWindow,
+    headingCorrectionDeg: Double = 0.0,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier.fillMaxSize().testTag("sensor_ar_canvas")) {
         val p = pose.value ?: return@Canvas
         val cam = camera ?: return@Canvas
         val projector = ArProjector(1f, 1f, window = window, cameraHeightM = 1.3)
-        val out = ArrayList<ArChevronScreen>(targets.size)
-        for (t in targets) {
-            val pts = ArChevronShape.offsetsEastNorth(t.bearingDeg).mapNotNull { (e, n) ->
-                projector.project(
-                    cam, p.headingDeg, p.pitchDeg,
-                    ArChevronShape.offsetPoint(t.position, e, n),
-                    0.0, p.rollDeg
-                )?.let { it.x to it.y }
+        fun project(target: ArRoutePlanner.ChevronPose, offsets: List<Pair<Double, Double>>): List<Pair<Float, Float>> {
+            val pts = ArrayList<Pair<Float, Float>>(offsets.size)
+            for ((e, n) in offsets) {
+                val pt = projector.project(
+                    cam, p.headingDeg + headingCorrectionDeg, p.pitchDeg,
+                    ArChevronShape.offsetPoint(target.position, e, n), 0.0, p.rollDeg
+                ) ?: return emptyList()
+                pts.add(pt.x to pt.y)
             }
-            if (pts.size == 6) out.add(ArChevronScreen(pts, t.distanceAheadM))
+            return pts
         }
-        drawArChevrons(out)
+        val out = ArrayList<ArMarkerScreen>(targets.size)
+        for (i in targets.indices) {
+            val t = targets[i]
+            val chevron = run {
+                val pts = ArrayList<Pair<Float, Float>>(6)
+                var ok = true
+                for ((e, n, h) in ArRoadPaint.chevronBillboard(t.bearingDeg)) {
+                    val pt = projector.project(
+                        cam, p.headingDeg + headingCorrectionDeg, p.pitchDeg,
+                        ArChevronShape.offsetPoint(t.position, e, n), h, p.rollDeg
+                    )
+                    if (pt == null) { ok = false; break }
+                    pts.add(pt.x to pt.y)
+                }
+                if (ok) pts else emptyList()
+            }
+            val nearEdge = project(t, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), t.bearingDeg))
+            val far = targets.getOrNull(i + 1)
+            val ribbon = if (far != null && nearEdge.size == 2) {
+                val farEdge = project(far, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), far.bearingDeg))
+                if (farEdge.size == 2) listOf(nearEdge[0], nearEdge[1], farEdge[1], farEdge[0]) else emptyList()
+            } else emptyList()
+            val triangle = if (i % 2 == 0) {
+                project(t, ArRoadPaint.toEastNorth(ArRoadPaint.triangleOffsets(), t.bearingDeg))
+            } else emptyList()
+            if (chevron.isNotEmpty() || ribbon.isNotEmpty()) {
+                out.add(ArMarkerScreen(chevron, ribbon, triangle, t.distanceAheadM))
+            }
+        }
+        drawArMarkers(out)
     }
 }
 
@@ -218,6 +279,116 @@ fun ArHudStrip(
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** Short label for the maneuver card/badge, e.g. "ENTERING ROADWAY MERGE" in the reference. */
+fun maneuverLabel(type: ManeuverType): String = when (type) {
+    ManeuverType.STRAIGHT -> "CONTINUE STRAIGHT"
+    ManeuverType.TURN_LEFT -> "TURN LEFT"
+    ManeuverType.TURN_RIGHT -> "TURN RIGHT"
+    ManeuverType.SLIGHT_LEFT -> "BEAR LEFT"
+    ManeuverType.SLIGHT_RIGHT -> "BEAR RIGHT"
+    ManeuverType.SHARP_LEFT -> "SHARP LEFT"
+    ManeuverType.SHARP_RIGHT -> "SHARP RIGHT"
+    ManeuverType.U_TURN -> "MAKE A U-TURN"
+    ManeuverType.MERGE -> "ENTERING ROADWAY MERGE"
+    ManeuverType.FORK_LEFT -> "KEEP LEFT AT FORK"
+    ManeuverType.FORK_RIGHT -> "KEEP RIGHT AT FORK"
+    ManeuverType.EXIT_LEFT -> "TAKE EXIT LEFT"
+    ManeuverType.EXIT_RIGHT -> "TAKE EXIT RIGHT"
+    ManeuverType.ROUNDABOUT -> "ROUNDABOUT AHEAD"
+    ManeuverType.DESTINATION -> "ARRIVING AT DESTINATION"
+}
+
+@Composable
+private fun ArInfoCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconBlock: Color,
+    title: String,
+    titleColor: Color,
+    detail: String,
+    tag: String
+) {
+    Row(
+        modifier = Modifier
+            .background(Color.White.copy(alpha = 0.94f))
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(width = 34.dp, height = 46.dp).background(iconBlock),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).width(196.dp)) {
+            Text(title, color = titleColor, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = Color(0xFF14202B), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Reference-look HUD furniture: destination + next-maneuver cards top-left (white cards,
+ * blue/cyan icon blocks, as in Roy's reference) fed from real nav data, and the large
+ * cyan diamond maneuver badge inside double rings top-right.
+ */
+@Composable
+fun ArReferenceCards(navState: NavState, modifier: Modifier = Modifier) {
+    val destination = navState.destinationName.ifBlank { "SET A DESTINATION" }
+    val remaining = navState.remainingDistanceText.takeIf { it.isNotBlank() && it != "---" }
+    val maneuverDetail = buildString {
+        append(navState.nextInstruction.ifBlank { navState.currentStreet }.ifBlank { "FOLLOW THE BLUE LANE" }.uppercase())
+        val d = navState.nextTurnDistanceText.takeIf { it.isNotBlank() && it != "---" }
+        if (d != null) append(" · IN ").append(d.uppercase())
+    }
+    Column(modifier = modifier.testTag("ar_reference_cards"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ArInfoCard(
+            icon = Icons.Filled.Place,
+            iconBlock = RibbonBlue,
+            title = "DESTINATION",
+            titleColor = RibbonBlue,
+            detail = if (remaining != null) "${destination.uppercase()} (${remaining.uppercase()})" else destination.uppercase(),
+            tag = "ar_destination_card"
+        )
+        ArInfoCard(
+            icon = Icons.Filled.Warning,
+            iconBlock = ChevronCyan,
+            title = maneuverLabel(navState.maneuver),
+            titleColor = ChevronCyan,
+            detail = maneuverDetail,
+            tag = "ar_maneuver_card"
+        )
+    }
+}
+
+/** Large cyan diamond maneuver icon inside double cyan rings (top-right of the reference). */
+@Composable
+fun ArManeuverBadge(navState: NavState, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.size(104.dp).testTag("ar_maneuver_badge"),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.fillMaxSize().border(3.dp, ChevronCyan.copy(alpha = 0.9f), CircleShape))
+        Box(Modifier.size(88.dp).border(2.dp, ChevronCyan.copy(alpha = 0.65f), CircleShape))
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .graphicsLayer { rotationZ = 45f }
+                .background(ChevronCyan.copy(alpha = 0.95f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = maneuverArrowIcon(navState.maneuver),
+                contentDescription = "Next maneuver: ${maneuverLabel(navState.maneuver)}",
+                tint = Color.White,
+                modifier = Modifier.size(36.dp).graphicsLayer { rotationZ = -45f }
+            )
         }
     }
 }
