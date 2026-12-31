@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,19 +19,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -74,8 +69,7 @@ import java.util.Locale
 
 private enum class MemoryTab(val label: String, val tag: String) {
     JOURNEYS("JOURNEYS", "memory_tab_journeys"),
-    ROUTE_MAP("ROUTE MAP", "memory_tab_route_map"),
-    DIAGNOSTICS("DIAGNOSTICS", "memory_tab_diagnostics"),
+    ROUTE_MAP("ROUTE MAPS", "memory_tab_route_map"),
     VIDEOS("VIDEOS", "memory_tab_videos")
 }
 
@@ -92,7 +86,7 @@ fun MemoryScreen(
     unit: SpeedUnit,
     autoTripDetectionEnabled: Boolean,
     onSelectJourney: (Long?) -> Unit,
-    onToggleJourneyRecording: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onToggleJourneyRecording: () -> Unit,
     onToggleAutoTripDetection: () -> Unit,
     onExportJourneyCsv: (JourneyEntity) -> Unit,
     onExportJourneyGpx: (JourneyEntity) -> Unit,
@@ -136,50 +130,16 @@ fun MemoryScreen(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top Header: Title + Tabs + Auto-Trip + Start/Stop Journey Controls
-            Row(
+            // Top Header: Title, then Auto-Trip + Start/Stop Journey Controls (portrait)
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "K.I.T.T. MEMORY",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = colors.labelAmber
-                    )
-                    // Tab selector strip
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        MemoryTab.entries.forEach { tab ->
-                            val selected = tab == activeTab
-                            Box(
-                                modifier = Modifier
-                                    .background(
-                                        if (selected) colors.ledRedDim else colors.panelSurface,
-                                        RoundedCornerShape(6.dp)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (selected) colors.ledRed else colors.panelBorder,
-                                        RoundedCornerShape(6.dp)
-                                    )
-                                    .clickable { activeTab = tab }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                                    .testTag(tab.tag)
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) colors.textPrimary else colors.textMuted
-                                )
-                            }
-                        }
-                    }
-                }
-
+                Text(
+                    text = "K.I.T.T. MEMORY",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = colors.labelAmber
+                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -215,24 +175,37 @@ fun MemoryScreen(
                         )
                     }
 
-                    Button(
-                        onClick = onToggleJourneyRecording,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (activeJourney.isRecordingJourney) colors.ledRed else colors.ledGreen
-                        ),
-                        modifier = Modifier.testTag("memory_toggle_journey_button")
+                }
+            }
+
+            // Toggle: Journeys / Route Maps / Videos (portrait, each scrolls)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MemoryTab.entries.forEach { tab ->
+                    val selected = tab == activeTab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                if (selected) colors.ledRedDim else colors.panelSurface,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) colors.ledRed else colors.panelBorder,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable { activeTab = tab }
+                            .padding(vertical = 10.dp)
+                            .testTag(tab.tag),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (activeJourney.isRecordingJourney) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-                            contentDescription = "Start or stop journey recording",
-                            tint = if (activeJourney.isRecordingJourney) colors.textPrimary else colors.background,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (activeJourney.isRecordingJourney) "STOP TRIP" else "START TRIP",
-                            color = if (activeJourney.isRecordingJourney) colors.textPrimary else colors.background,
-                            fontWeight = FontWeight.Bold
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (selected) colors.textPrimary else colors.textMuted
                         )
                     }
                 }
@@ -273,57 +246,64 @@ fun MemoryScreen(
                 }
             }
 
-            // Main Content Area based on selected tab
-            Box(
+            // Portrait scrollable list per toggle: Journeys / Route Maps / Videos
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .testTag("memory_scroll_list"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when (activeTab) {
-                    MemoryTab.JOURNEYS -> JourneysHistoryTab(
-                        journeys = journeys,
-                        summaries = journeySummaries,
-                        selectedJourneyId = selectedJourney?.id,
-                        unit = unit,
-                        distFactor = distFactor,
-                        dateFmt = dateFmt,
-                        onOpenRouteMap = { journey ->
-                            onSelectJourney(journey.id)
-                            activeTab = MemoryTab.ROUTE_MAP
-                        },
-                        onRequestDelete = { journey ->
-                            pendingDeleteJourney = journey
+                    MemoryTab.JOURNEYS -> {
+                        item {
+                            JourneysHistoryTab(
+                                journeys = journeys,
+                                summaries = journeySummaries,
+                                selectedJourneyId = selectedJourney?.id,
+                                unit = unit,
+                                distFactor = distFactor,
+                                dateFmt = dateFmt,
+                                onOpenRouteMap = { journey ->
+                                    onSelectJourney(journey.id)
+                                    activeTab = MemoryTab.ROUTE_MAP
+                                },
+                                onRequestDelete = { journey -> pendingDeleteJourney = journey }
+                            )
                         }
-                    )
-
-                    MemoryTab.ROUTE_MAP -> RouteMapDetailTab(
-                        journey = selectedJourney,
-                        points = selectedJourneyPoints.takeIf { it.firstOrNull()?.journeyId == selectedJourney?.id }.orEmpty(),
-                        unit = unit,
-                        distFactor = distFactor,
-                        dateFmt = dateFmt,
-                        timeFmt = timeFmt,
-                        onExportCsv = onExportJourneyCsv,
-                        onExportGpx = onExportJourneyGpx,
-                        onRequestDelete = { pendingDeleteJourney = it }
-                    )
-
-                    MemoryTab.DIAGNOSTICS -> JourneyDiagnosticsTab(
-                        diagnostics = journeyDiagnostics,
-                        activeJourney = activeJourney,
-                        unit = unit,
-                        distFactor = distFactor,
-                        timeFmt = timeFmt
-                    )
-
-                    MemoryTab.VIDEOS -> RecordedVideosTab(
-                        videos = videos,
-                        dateFmt = dateFmt,
-                        onOpenVisionForVideo = onOpenVisionForVideo,
-                        onPlayVideo = { playingVideo = it },
-                        onShareVideo = onShareVideo,
-                        onDeleteVideo = onDeleteVideo
-                    )
+                        item {
+                            JourneyDiagnosticsTab(
+                                diagnostics = journeyDiagnostics,
+                                activeJourney = activeJourney,
+                                unit = unit,
+                                distFactor = distFactor,
+                                timeFmt = timeFmt
+                            )
+                        }
+                    }
+                    MemoryTab.ROUTE_MAP -> item {
+                        RouteMapDetailTab(
+                            journey = selectedJourney,
+                            points = selectedJourneyPoints.takeIf { it.firstOrNull()?.journeyId == selectedJourney?.id }.orEmpty(),
+                            unit = unit,
+                            distFactor = distFactor,
+                            dateFmt = dateFmt,
+                            timeFmt = timeFmt,
+                            onExportCsv = onExportJourneyCsv,
+                            onExportGpx = onExportJourneyGpx,
+                            onRequestDelete = { pendingDeleteJourney = it }
+                        )
+                    }
+                    MemoryTab.VIDEOS -> item {
+                        RecordedVideosTab(
+                            videos = videos,
+                            dateFmt = dateFmt,
+                            onOpenVisionForVideo = onOpenVisionForVideo,
+                            onPlayVideo = { playingVideo = it },
+                            onShareVideo = onShareVideo,
+                            onDeleteVideo = onDeleteVideo
+                        )
+                    }
                 }
             }
 
@@ -357,7 +337,7 @@ fun MemoryScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .fillMaxWidth(0.62f)
+                    .fillMaxWidth(0.92f)
                     .background(colors.panelSurface, RoundedCornerShape(12.dp))
                     .border(2.dp, colors.ledRed, RoundedCornerShape(12.dp))
                     .padding(16.dp)
@@ -467,15 +447,15 @@ private fun JourneysHistoryTab(
 ) {
     val colors = LocalKittColors.current
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Cumulative + Daily / Weekly / Monthly / Annual Mileage Summary Strip
-        Row(
+        // Cumulative + Daily / Weekly / Monthly / Annual Mileage Summary Grid (portrait 2-wide)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("memory_summaries_row"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
                 summaries.cumulative,
@@ -483,13 +463,21 @@ private fun JourneysHistoryTab(
                 summaries.weekly,
                 summaries.monthly,
                 summaries.annual
-            ).forEach { summary ->
-                PeriodSummaryCard(
-                    summary = summary,
-                    unit = unit,
-                    distFactor = distFactor,
-                    modifier = Modifier.weight(1f)
-                )
+            ).chunked(2).forEach { rowSummaries ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowSummaries.forEach { summary ->
+                        PeriodSummaryCard(
+                            summary = summary,
+                            unit = unit,
+                            distFactor = distFactor,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowSummaries.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
 
@@ -497,29 +485,28 @@ private fun JourneysHistoryTab(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
                 .background(colors.panelSurface, RoundedCornerShape(10.dp))
                 .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
                 .padding(10.dp)
         ) {
             Text(
-                text = "RECORDED JOURNEYS (${journeys.size}) — TAP ANY TRIP TO VIEW ROUTE MAP & EXPORT",
+                text = "RECORDED JOURNEYS (${journeys.size}) — TAP A TRIP FOR ITS ROUTE MAP",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.labelAmber
             )
             Spacer(modifier = Modifier.height(6.dp))
             if (journeys.isEmpty()) {
                 Text(
-                    text = "Tap TRIP in AR Navigation or START TRIP here. Tap STOP to save, then select your journey to see the route. VIDEO records dashcam clips separately.",
+                    text = "Start trip logging from the navigation screen (TRIP button). Tap STOP there to save, then select your journey here to see the route. VIDEOS records dashcam clips separately.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textMuted
                 )
             } else {
-                LazyColumn(
+                Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.testTag("memory_journey_list")
                 ) {
-                    items(journeys, key = { it.id }) { j ->
+                    journeys.forEach { j ->
                         val isSelected = j.id == selectedJourneyId
                         Row(
                             modifier = Modifier
@@ -676,7 +663,8 @@ private fun RouteMapDetailTab(
     if (journey == null) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .height(180.dp)
                 .background(colors.panelSurface, RoundedCornerShape(10.dp))
                 .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
@@ -707,30 +695,28 @@ private fun RouteMapDetailTab(
             playing = false
         }
     }
-    Row(
-        modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Left: Interactive Web Mercator Route Map
+        // Interactive Web Mercator Route Map, full portrait width
         JourneyRouteMapView(
             points = points,
             journeyId = journey.id,
             live = !journey.isCompleted,
             replayTime = current?.timestampMs,
             modifier = Modifier
-                .weight(1.45f)
-                .fillMaxHeight()
+                .fillMaxWidth()
+                .height(340.dp)
         )
 
-        // Right: Complete Journey Statistics & Export Actions
+        // Complete Journey Statistics & Export Actions below the map
         Column(
             modifier = Modifier
-                .weight(0.95f)
-                .fillMaxHeight()
+                .fillMaxWidth()
                 .background(colors.panelSurface, RoundedCornerShape(10.dp))
                 .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
-                .padding(10.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
@@ -860,11 +846,10 @@ private fun JourneyDiagnosticsTab(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .background(colors.panelSurface, RoundedCornerShape(10.dp))
             .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp)
-            .verticalScroll(rememberScrollState())
             .testTag("memory_diagnostics_panel"),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -887,7 +872,7 @@ private fun JourneyDiagnosticsTab(
             }
         }
 
-        itemsList.chunked(3).forEach { rowItems ->
+        itemsList.chunked(2).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -932,7 +917,7 @@ private fun RecordedVideosTab(
     val colors = LocalKittColors.current
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .background(colors.panelSurface, RoundedCornerShape(10.dp))
             .border(1.dp, colors.panelBorder, RoundedCornerShape(10.dp))
             .padding(10.dp)
@@ -959,8 +944,8 @@ private fun RecordedVideosTab(
                 color = colors.textMuted
             )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(videos, key = { it.file.absolutePath }) { clip ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                videos.forEach { clip ->
                     val sizeMb = clip.sizeBytes / (1024.0 * 1024.0)
                     Row(
                         modifier = Modifier

@@ -35,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w891dp-h411dp-land")
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-port")
 class MemoryAndMapRobolectricTest {
 
     @get:Rule
@@ -135,7 +135,7 @@ class MemoryAndMapRobolectricTest {
             }
         }
 
-        // 1. Journeys tab: summaries, live banner, auto-trip toggle, delete confirmation dialog
+        // 1. Portrait scroll list top: summaries, live banner, auto-trip toggle, delete dialog
         composeRule.onNodeWithTag("memory_summaries_row").assertIsDisplayed()
         composeRule.onNodeWithTag("memory_active_journey_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("memory_auto_trip_toggle").performClick()
@@ -156,12 +156,12 @@ class MemoryAndMapRobolectricTest {
         composeRule.onNodeWithTag("confirm_delete_journey_button").performClick()
         assertEquals(101L, deletedId)
 
-        // 2. Route Map tab: map canvas, attribution, speed color toggle, CSV & GPX exports
+        // 2. Route Maps toggle: map, attribution, exports
         composeRule.onNodeWithTag("memory_tab_route_map").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("journey_route_map_view").assertIsDisplayed()
-        composeRule.onNodeWithTag("map_attribution_text").assertIsDisplayed()
-        composeRule.onNodeWithTag("map_speed_color_toggle").performClick()
+        composeRule.onNodeWithTag("journey_route_map_view").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("map_attribution_text").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("map_speed_color_toggle").performScrollTo().performClick()
         composeRule.onNodeWithTag("trip_replay").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("trip_timeline").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("export_csv_button").performScrollTo().performClick()
@@ -169,12 +169,15 @@ class MemoryAndMapRobolectricTest {
         assertTrue(csvExported)
         assertTrue(gpxExported)
 
-        // 3. Diagnostics tab: all required real-time diagnostic metrics visible
-        composeRule.onNodeWithTag("memory_tab_diagnostics").performClick()
+        // 3. Videos toggle, then back to Journeys for diagnostics at the bottom
+        composeRule.onNodeWithTag("memory_tab_videos").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("memory_diagnostics_panel").assertIsDisplayed()
-        composeRule.onNodeWithText("GPS PERMISSION").assertIsDisplayed()
-        composeRule.onNodeWithText("GRANTED").assertIsDisplayed()
+        composeRule.onNodeWithText("SEGMENTED RAW VIDEO CLIPS (0)").assertIsDisplayed()
+        composeRule.onNodeWithTag("memory_tab_journeys").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("memory_diagnostics_panel").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("GPS PERMISSION").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("GRANTED").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("FOREGROUND ACTIVE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("LOCAL STORAGE STATUS").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("OK (42.5 GB FREE)").performScrollTo().assertIsDisplayed()
