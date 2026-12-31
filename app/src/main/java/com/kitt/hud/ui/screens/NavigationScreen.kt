@@ -95,9 +95,7 @@ import com.kitt.hud.engine.search.PlaceHistory
 import com.kitt.hud.engine.search.PlaceSearchRepository
 import com.kitt.hud.engine.vision.CameraCoordinateMapper
 import com.kitt.hud.engine.vision.CameraCropConfig
-import com.kitt.hud.ui.components.ArManeuverBadge
 import com.kitt.hud.ui.components.ArMarkerCanvas
-import com.kitt.hud.ui.components.ArReferenceCards
 import com.kitt.hud.ui.components.ArHudStrip
 import com.kitt.hud.ui.components.NavSearchPanel
 import com.kitt.hud.ui.components.SensorArOverlay
@@ -507,17 +505,9 @@ fun NavigationScreen(
             )
         }
 
-        // 2a) Reference-look HUD: destination/maneuver cards top-left, maneuver badge top-right.
-        if (showRoute) {
-            ArReferenceCards(
-                navState = navState,
-                modifier = Modifier.align(Alignment.TopStart).padding(top = 76.dp, start = 12.dp)
-            )
-            ArManeuverBadge(
-                navState = navState,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 12.dp)
-            )
-        }
+        // Roy's on-road declutter (2026-12-31): the DESTINATION / maneuver cards are gone,
+        // and there is no second maneuver badge at top-right. The one fancy badge lives in
+        // ArHudStrip beside the instruction, so REC TRIP / DASHCAM stay unobstructed.
 
         // 3) Bottom area by trip state
         Column(

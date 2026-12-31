@@ -48,6 +48,7 @@ import com.kitt.hud.data.model.VehicleTelemetry
 import com.kitt.hud.data.model.VoiceState
 import com.kitt.hud.ui.components.HamburgerMenuButton
 import com.kitt.hud.ui.components.KittFullDash
+import com.kitt.hud.ui.components.LaneGuidanceArrows
 import com.kitt.hud.ui.components.PorscheAnalogueCluster
 import com.kitt.hud.ui.components.maneuverArrowIcon
 import com.kitt.hud.ui.theme.LocalKittColors
@@ -239,14 +240,25 @@ fun DriveScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = maneuverArrowIcon(navState.maneuver),
-                        contentDescription = navState.maneuver.name,
-                        tint = colors.navGreenStrip,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .testTag("drive_nav_maneuver_icon")
-                    )
+                    // Roy's on-road request (2026-12-31): lane-guidance arrows replace the
+                    // single maneuver arrow here, matching the AR screen. Lane data only
+                    // exists near junctions, so when the provider supplies none we keep the
+                    // single maneuver arrow rather than inventing lanes or showing nothing.
+                    if (navState.routeLaneRecommendations.isNotEmpty()) {
+                        LaneGuidanceArrows(
+                            lanes = navState.routeLaneRecommendations,
+                            testTag = "drive_lane_guidance"
+                        )
+                    } else {
+                        Icon(
+                            imageVector = maneuverArrowIcon(navState.maneuver),
+                            contentDescription = navState.maneuver.name,
+                            tint = colors.navGreenStrip,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .testTag("drive_nav_maneuver_icon")
+                        )
+                    }
                     if (streetLabel.isNotBlank()) {
                         Text(
                             text = streetLabel.uppercase(java.util.Locale.US),
