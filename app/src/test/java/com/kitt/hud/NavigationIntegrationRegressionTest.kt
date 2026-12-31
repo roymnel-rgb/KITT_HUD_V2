@@ -1,7 +1,10 @@
 package com.kitt.hud
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,11 +19,13 @@ import com.kitt.hud.data.model.NavState
 import com.kitt.hud.data.model.NavigationDiagnostics
 import com.kitt.hud.data.model.NavigationReading
 import com.kitt.hud.data.model.ObdDiagnostics
+import com.kitt.hud.data.model.RouteLaneItem
 import com.kitt.hud.data.model.SystemWatchState
 import com.kitt.hud.data.model.VehicleTelemetry
 import com.kitt.hud.data.model.VoiceState
 import com.kitt.hud.engine.nav.NavigationStateEngine
 import com.kitt.hud.engine.vision.LaneDetectionEngine
+import com.kitt.hud.ui.components.ArHudStrip
 import com.kitt.hud.ui.screens.DriveScreen
 import com.kitt.hud.ui.theme.KittHudTheme
 import org.junit.Assert.assertEquals
@@ -115,37 +120,106 @@ class NavigationIntegrationRegressionTest {
             nextTurnDistanceText = "600 FT"
         )
 
+        composeRule.setContent { DriveScreenForTest(navState) }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("drive_header_nav_pill").assertIsDisplayed()
+        // No lane data from the provider: the single maneuver arrow remains as the fallback.
+        composeRule.onNodeWithTag("drive_nav_maneuver_icon", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_lane_guidance", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("drive_scrolling_street_name", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("8.4 MI • 12 min • ETA 4:35 PM", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun driveScreen_laneGuidanceArrowsReplaceSingleManeuverArrowWhenLaneDataExists() {
+        val navState = NavState(
+            isActive = true,
+            destinationName = "250 Cedar Heights Rd",
+            maneuver = ManeuverType.U_TURN,
+            currentStreet = "Toward Central High Rd",
+            nextInstruction = "Make a U-turn",
+            etaText = "8:06 PM",
+            remainingTimeText = "6 min",
+            remainingDistanceText = "2.7 MI",
+            nextTurnDistanceText = "90 FT",
+            routeLaneRecommendations = listOf(
+                RouteLaneItem(listOf(ManeuverType.U_TURN), isRecommended = true, label = "U_TURN"),
+                RouteLaneItem(listOf(ManeuverType.TURN_LEFT), isRecommended = false, label = "TURN_LEFT"),
+                RouteLaneItem(listOf(ManeuverType.STRAIGHT), isRecommended = false, label = "STRAIGHT"),
+                RouteLaneItem(listOf(ManeuverType.STRAIGHT), isRecommended = false, label = "STRAIGHT")
+            )
+        )
+
+        composeRule.setContent { DriveScreenForTest(navState) }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("drive_lane_guidance", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_nav_maneuver_icon", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("drive_scrolling_street_name", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("2.7 MI • 6 min • ETA 8:06 PM", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun arHudStrip_hasOneFancyManeuverBadgeAndLaneRowWithoutReferenceCards() {
+        val navState = NavState(
+            isActive = true,
+            destinationName = "250 Cedar Heights Rd",
+            maneuver = ManeuverType.U_TURN,
+            currentStreet = "Central High Rd",
+            nextInstruction = "Make a U-turn",
+            routeLaneRecommendations = listOf(
+                RouteLaneItem(listOf(ManeuverType.U_TURN), isRecommended = true, label = "U_TURN"),
+                RouteLaneItem(listOf(ManeuverType.TURN_LEFT), isRecommended = false, label = "TURN_LEFT"),
+                RouteLaneItem(listOf(ManeuverType.STRAIGHT), isRecommended = false, label = "STRAIGHT"),
+                RouteLaneItem(listOf(ManeuverType.STRAIGHT), isRecommended = false, label = "STRAIGHT")
+            )
+        )
+
         composeRule.setContent {
             KittHudTheme {
-                DriveScreen(
-                    driveDisplay = DriveDisplayState(speedDisplayValue = 45, rpm = 1850),
-                    telemetry = VehicleTelemetry(),
-                    obdDiagnostics = ObdDiagnostics(),
-                    gpsState = GpsState(hasFix = true),
-                    compassState = CompassState(),
-                    voiceState = VoiceState(),
+                ArHudStrip(
                     navState = navState,
-                    activeJourney = ActiveJourneyState(),
-                    settings = CockpitSettings(),
-                    onOpenMenu = {},
-                    onToggleGaugeMode = {},
-                    onToggleSpeedUnit = {},
-                    onToggleMute = {},
-                    onCycleTurquoiseMode = {},
-                    onVoiceCommandTap = {},
-                    onAutoCruiseTap = {},
-                    onNormalCruiseTap = {},
-                    onPursuitTap = {},
-                    onOpenObdLink = {},
-                    onOpenNav = {}
+                    speedText = "0",
+                    speedUnit = "MPH",
+                    speedLimit = null
                 )
             }
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("drive_header_nav_pill").assertIsDisplayed()
-        composeRule.onNodeWithTag("drive_nav_maneuver_icon", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("drive_scrolling_street_name", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("8.4 MI • 12 min • ETA 4:35 PM", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onAllNodesWithTag("ar_maneuver_badge", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onNodeWithTag("ar_lane_row", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_reference_cards", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("ar_destination_card", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("ar_maneuver_card", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Composable
+    private fun DriveScreenForTest(navState: NavState) {
+        KittHudTheme {
+            DriveScreen(
+                driveDisplay = DriveDisplayState(speedDisplayValue = 45, rpm = 1850),
+                telemetry = VehicleTelemetry(),
+                obdDiagnostics = ObdDiagnostics(),
+                gpsState = GpsState(hasFix = true),
+                compassState = CompassState(),
+                voiceState = VoiceState(),
+                navState = navState,
+                activeJourney = ActiveJourneyState(),
+                settings = CockpitSettings(),
+                onOpenMenu = {},
+                onToggleGaugeMode = {},
+                onToggleSpeedUnit = {},
+                onToggleMute = {},
+                onCycleTurquoiseMode = {},
+                onVoiceCommandTap = {},
+                onAutoCruiseTap = {},
+                onNormalCruiseTap = {},
+                onPursuitTap = {},
+                onOpenObdLink = {},
+                onOpenNav = {}
+            )
+        }
     }
 }

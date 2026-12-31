@@ -159,45 +159,21 @@ object ArChevronShape {
 data class ArChevronScreen(val outline: List<Pair<Float, Float>>, val distanceM: Double)
 
 /**
- * Reference-look road paint geometry, in metres in the local (forward, right) frame.
- * A wide royal-blue lane ribbon centred on the route, lighter direction triangles embedded
- * in it, and bold cyan chevrons running along its left edge (the "avoid" side in Roy's
- * reference image). All shapes are ground-plane polygons projected like the chevrons, so
- * perspective, curve-following and distance fade come from the projection itself.
+ * Plain 3D route-line geometry, in metres in the local (forward, right) frame.
+ * Roy found the old chevron arrows overwhelming (2026-12-31) and asked for a plain
+ * blue line along the route, like the Google Maps route line: one continuous
+ * ground-plane ribbon centred on the route, projected so perspective and
+ * curve-following are inherent. No chevrons, no embedded triangles.
  */
 object ArRoadPaint {
-    /** Half-width of the blue lane ribbon: a ~3.4 m lane. */
-    const val RIBBON_HALF_WIDTH_M = 1.7
-    /** Chevron centres sit this far left of the route centreline. */
-    const val CHEVRON_LEFT_OFFSET_M = 2.9
+    /** Half-width of the blue route line: ~1.8 m wide (Roy asked wider, 2026-12-31), still a line, not a full lane. */
+    const val RIBBON_HALF_WIDTH_M = 0.9
 
-    /** Ribbon edge corners at one route pose: (left, right). A segment joins two poses' edges. */
+    /** Line edge corners at one route pose: (left, right). A segment joins two poses' edges. */
     fun ribbonEdgeOffsets(): List<Pair<Double, Double>> = listOf(
         0.0 to -RIBBON_HALF_WIDTH_M,
         0.0 to RIBBON_HALF_WIDTH_M
     )
-
-    /** Embedded direction triangle: tip forward, wide base behind, centred in the ribbon. */
-    fun triangleOffsets(): List<Pair<Double, Double>> = listOf(
-        2.6 to 0.0, -0.6 to 1.05, -0.6 to -1.05
-    )
-
-    /**
-     * Bold chevron as an upright billboard (east, north, height) metres, shifted to the
-     * ribbon's left edge. The reference chevrons stand upright; ground-flat chevrons render
-     * as thin slivers from dash height, which is why the old overlay looked weak.
-     */
-    fun chevronBillboard(bearingDeg: Double): List<Triple<Double, Double, Double>> {
-        // (right, up) outline: tip at top, wings low, notch in the middle.
-        val local = listOf(
-            0.0 to 1.55, 1.55 to 0.15, 0.88 to 0.15,
-            0.0 to 0.78, -0.88 to 0.15, -1.55 to 0.15
-        )
-        return local.map { (right, up) ->
-            val (e, n) = toEastNorth(listOf(0.0 to (right - CHEVRON_LEFT_OFFSET_M)), bearingDeg).first()
-            Triple(e, n, up)
-        }
-    }
 
     /** Rotate (forward, right) metre offsets to east/north for a route bearing. */
     fun toEastNorth(offsets: List<Pair<Double, Double>>, bearingDeg: Double): List<Pair<Double, Double>> {
@@ -208,10 +184,8 @@ object ArRoadPaint {
     }
 }
 
-/** One projected road-paint marker: chevron + ribbon segment + optional embedded triangle. */
+/** One projected route-line segment: ground polygon in screen fractions plus distance. */
 data class ArMarkerScreen(
-    val chevron: List<Pair<Float, Float>>,
     val ribbon: List<Pair<Float, Float>>,
-    val triangle: List<Pair<Float, Float>>,
     val distanceM: Double
 )

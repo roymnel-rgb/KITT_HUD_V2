@@ -10,13 +10,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
-/** Reference-look road paint geometry: blue lane ribbon, embedded triangles, left-edge chevrons. */
+/** Plain blue route-line geometry: one continuous line centred on the route, no arrows. */
 class ArRoadPaintTest {
 
     @Test
-    fun ribbonEdge_isLaneWidthCentredOnRoute() {
+    fun routeLine_isPlainLineWidthCentredOnRoute() {
         val (left, right) = ArRoadPaint.ribbonEdgeOffsets()
         // Heading north: left edge is west (negative east), right edge east, both at the pose.
         val (leftE, leftN) = ArRoadPaint.toEastNorth(listOf(left), 0.0).first()
@@ -25,35 +24,7 @@ class ArRoadPaintTest {
         assertEquals(ArRoadPaint.RIBBON_HALF_WIDTH_M, rightE, 1e-9)
         assertEquals(0.0, leftN, 1e-9)
         assertEquals(0.0, rightN, 1e-9)
-        assertTrue("ribbon is a full lane wide", rightE - leftE >= 3.0)
-    }
-
-    @Test
-    fun triangle_pointsForwardInsideRibbon() {
-        val tri = ArRoadPaint.triangleOffsets()
-        assertEquals(3, tri.size)
-        val tip = tri.maxByOrNull { it.first }!!
-        assertTrue("tip is forward of base", tip.first > 2.0)
-        assertTrue("triangle fits inside ribbon", tri.all { abs(it.second) < ArRoadPaint.RIBBON_HALF_WIDTH_M })
-    }
-
-    @Test
-    fun chevron_isBoldUprightAndLeftOfRibbon() {
-        // Heading north: billboard vertices west of the ribbon, tip highest.
-        val pts = ArRoadPaint.chevronBillboard(0.0)
-        assertEquals(6, pts.size)
-        val widthE = pts.maxOf { it.first } - pts.minOf { it.first }
-        assertTrue("chevron is bold (>2.8 m wide), was $widthE", widthE > 2.8)
-        assertTrue("chevron centre left of route", pts.map { it.first }.average() < -2.0)
-        assertTrue("tip stands upright", pts.maxOf { it.third } > 1.4)
-        assertTrue("wings near ground", pts.minOf { it.third } < 0.3)
-    }
-
-    @Test
-    fun chevron_rotatesWithBearing() {
-        // Heading east: left of route is north, so chevron centre should be north of centreline.
-        val pts = ArRoadPaint.chevronBillboard(90.0)
-        assertTrue("chevron centre north when heading east", pts.map { it.second }.average() > 2.0)
+        assertTrue("line is about 1.8 m wide, not a full lane", rightE - leftE in 1.5..2.2)
     }
 
     @Test

@@ -509,6 +509,45 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
         offlineNavigation.preview(place)
     }
 
+    /**
+     * Share-from-Google-Maps handoff: Roy shares a place from Maps to KITT HUD 7.
+     * Resolves the shared link to coordinates (or looks the name/address up with the
+     * existing search), then opens the AR navigation preview for that destination so
+     * one START tap begins Navigation SDK guidance with the full AR visuals.
+     */
+    fun handleSharedDestination(sharedText: String) {
+        if (sharedText.isBlank()) return
+        _currentDestination.value = CockpitDestination.NAVIGATION
+        viewModelScope.launch {
+            val place = withContext(Dispatchers.IO) {
+                val parsed = com.kitt.hud.engine.search.MapsShareResolver.resolve(sharedText)
+                    ?: return@withContext null
+                if (parsed.hasCoords) {
+                    com.kitt.hud.engine.search.Place(
+                        name = parsed.name ?: "Shared destination",
+                        subtitle = "From Google Maps",
+                        lat = parsed.lat!!,
+                        lng = parsed.lng!!
+                    )
+                } else {
+                    val query = parsed.query ?: parsed.name ?: return@withContext null
+                    val gps = gpsState.value
+                    val near = if (gps.latitude != null && gps.longitude != null) {
+                        com.kitt.hud.engine.route.LatLng(gps.latitude, gps.longitude)
+                    } else null
+                    val google = placeSearch.google
+                    val fromGoogle = if (google != null && google.isReady) {
+                        (google.lookup(query, near) as? com.kitt.hud.engine.search.GoogleResult.Found)
+                            ?.places?.firstOrNull()
+                    } else null
+                    fromGoogle ?: (placeSearch.search(query, near)
+                        as? com.kitt.hud.engine.search.SearchResult.Found)?.places?.firstOrNull()
+                }
+            }
+            if (place != null) previewOfflineRoute(place)
+        }
+    }
+
     fun startOfflineNavigation() = offlineNavigation.start()
 
     fun stopOfflineNavigation() = offlineNavigation.stop()

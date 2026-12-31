@@ -15,33 +15,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kitt.hud.data.model.NavState
+import com.kitt.hud.data.model.RouteLaneItem
 import com.kitt.hud.engine.ar.DevicePose
 import com.kitt.hud.data.model.ManeuverType
 import com.kitt.hud.engine.route.ArChevronShape
@@ -51,23 +50,21 @@ import com.kitt.hud.engine.route.ArProjector
 import com.kitt.hud.engine.route.ArRoutePlanner
 import com.kitt.hud.engine.route.LatLng
 import com.kitt.hud.engine.route.ViewWindow
+import com.kitt.hud.ui.theme.OrbitronFonts
 
 private val ArCyan = Color(0xFF38C8FF)
-private val ArCyanBright = Color(0xFFB8F0FF)
 private val ArCyanDeep = Color(0xFF0A72B8)
 private val HudBg = Color(0xE6070B10)
 
 private val RibbonBlue = Color(0xFF1B2FE0)
-private val RibbonBlueLight = Color(0xFF4D6BFF)
-private val TriangleBlue = Color(0xFF8FB0FF)
+private val RibbonBlueDark = Color(0xFF101E9E)
 private val ChevronCyan = Color(0xFF00A9CE)
 
 /**
- * Reference-look road paint (Roy's reference image): a wide translucent royal-blue lane
- * ribbon painted on the road with lighter direction triangles embedded in it, and bold
- * filled cyan chevrons along its left edge. Polygons are ground-plane projections, so
- * perspective and curve-following are inherent; alpha fades with distance. One Path is
- * reused for every polygon to keep the draw loop allocation-light.
+ * Plain 3D blue route line (Roy, 2026-12-31): the old chevron arrows were overwhelming,
+ * so the AR now paints one continuous solid blue line along the route, like the Google
+ * Maps route line in his reference screenshot. Segments are ground-plane projections, so
+ * perspective and curve-following are inherent; alpha fades gently with distance.
  */
 fun DrawScope.drawArMarkers(markers: List<ArMarkerScreen>) {
     val path = Path()
@@ -84,42 +81,13 @@ fun DrawScope.drawArMarkers(markers: List<ArMarkerScreen>) {
     }
     // Far to near so close paint overlaps distant paint.
     for (m in markers.sortedByDescending { it.distanceM }) {
-        val fade = (0.22f + 0.78f * (1.0 - m.distanceM / 95.0).coerceIn(0.0, 1.0)).toFloat()
-        // Lane ribbon segment.
+        val fade = (0.35f + 0.65f * (1.0 - m.distanceM / 95.0).coerceIn(0.0, 1.0)).toFloat()
         if (polygon(m.ribbon)) {
-            val minY = m.ribbon.minOf { it.second } * size.height
-            val maxY = m.ribbon.maxOf { it.second } * size.height
+            drawPath(path, RibbonBlue.copy(alpha = 0.92f * fade))
             drawPath(
-                path = path,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        RibbonBlueLight.copy(alpha = 0.55f * fade),
-                        RibbonBlue.copy(alpha = 0.82f * fade)
-                    ),
-                    startY = minY, endY = maxY.coerceAtLeast(minY + 1f)
-                )
+                path, RibbonBlueDark.copy(alpha = 0.85f * fade),
+                style = Stroke(width = 2.5f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
             )
-            // Bright painted edges (near-left -> far-left, near-right -> far-right).
-            if (m.ribbon.size == 4) {
-                val edge = RibbonBlueLight.copy(alpha = 0.75f * fade)
-                val w = (size.width * 0.004f).coerceIn(1.5f, 5f)
-                drawLine(edge, Offset(m.ribbon[0].first * size.width, m.ribbon[0].second * size.height),
-                    Offset(m.ribbon[3].first * size.width, m.ribbon[3].second * size.height), w, StrokeCap.Round)
-                drawLine(edge, Offset(m.ribbon[1].first * size.width, m.ribbon[1].second * size.height),
-                    Offset(m.ribbon[2].first * size.width, m.ribbon[2].second * size.height), w, StrokeCap.Round)
-            }
-        }
-        // Embedded direction triangle.
-        if (polygon(m.triangle)) {
-            drawPath(path, TriangleBlue.copy(alpha = 0.55f * fade))
-        }
-        // Bold filled cyan chevron on the left edge.
-        if (polygon(m.chevron)) {
-            drawPath(path, ChevronCyan.copy(alpha = 0.16f * fade),
-                style = Stroke(width = 10f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            drawPath(path, ChevronCyan.copy(alpha = 0.94f * fade))
-            drawPath(path, Color.White.copy(alpha = 0.35f * fade),
-                style = Stroke(width = 1.5f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
     }
 }
@@ -162,30 +130,14 @@ fun SensorArOverlay(
         val out = ArrayList<ArMarkerScreen>(targets.size)
         for (i in targets.indices) {
             val t = targets[i]
-            val chevron = run {
-                val pts = ArrayList<Pair<Float, Float>>(6)
-                var ok = true
-                for ((e, n, h) in ArRoadPaint.chevronBillboard(t.bearingDeg)) {
-                    val pt = projector.project(
-                        cam, p.headingDeg + headingCorrectionDeg, p.pitchDeg,
-                        ArChevronShape.offsetPoint(t.position, e, n), h, p.rollDeg
-                    )
-                    if (pt == null) { ok = false; break }
-                    pts.add(pt.x to pt.y)
-                }
-                if (ok) pts else emptyList()
-            }
             val nearEdge = project(t, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), t.bearingDeg))
             val far = targets.getOrNull(i + 1)
             val ribbon = if (far != null && nearEdge.size == 2) {
                 val farEdge = project(far, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), far.bearingDeg))
                 if (farEdge.size == 2) listOf(nearEdge[0], nearEdge[1], farEdge[1], farEdge[0]) else emptyList()
             } else emptyList()
-            val triangle = if (i % 2 == 0) {
-                project(t, ArRoadPaint.toEastNorth(ArRoadPaint.triangleOffsets(), t.bearingDeg))
-            } else emptyList()
-            if (chevron.isNotEmpty() || ribbon.isNotEmpty()) {
-                out.add(ArMarkerScreen(chevron, ribbon, triangle, t.distanceAheadM))
+            if (ribbon.isNotEmpty()) {
+                out.add(ArMarkerScreen(ribbon, t.distanceAheadM))
             }
         }
         drawArMarkers(out)
@@ -207,8 +159,56 @@ fun SpeedLimitSign(limit: Int, modifier: Modifier = Modifier) {
 }
 
 /**
- * The floating AR instrument strip: next-turn arrow + distance + street, ETA / time / distance
- * remaining, speed limit and current speed, and the lane row when the map carries lane data.
+ * Lane-guidance arrows exactly as supplied by the navigation provider: one box per lane,
+ * with the recommended lane(s) highlighted. Shared by the AR strip and the DRIVE banner so
+ * both screens show the same guidance. Callers only show this when real lane data exists;
+ * lanes are never invented from the maneuver alone.
+ */
+@Composable
+fun LaneGuidanceArrows(
+    lanes: List<RouteLaneItem>,
+    modifier: Modifier = Modifier,
+    testTag: String = "lane_guidance_arrows"
+) {
+    // Keep the familiar AR box size for ordinary junctions; narrow the boxes slightly
+    // on very wide junctions so the DRIVE banner still leaves room for road and ETA.
+    val laneWidth = if (lanes.size > 5) 28.dp else 34.dp
+    val iconSize = if (lanes.size > 5) 20.dp else 24.dp
+    Row(
+        modifier = modifier.testTag(testTag),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        lanes.forEachIndexed { index, lane ->
+            val direction = lane.directions.firstOrNull() ?: ManeuverType.STRAIGHT
+            Box(
+                modifier = Modifier
+                    .size(width = laneWidth, height = 38.dp)
+                    .background(
+                        if (lane.isRecommended) ArCyan.copy(alpha = 0.30f) else Color(0x66111A23),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .border(
+                        1.dp,
+                        if (lane.isRecommended) ArCyan else Color(0x662B3948),
+                        RoundedCornerShape(6.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = maneuverArrowIcon(direction),
+                    contentDescription = "Lane ${index + 1}: ${maneuverLabel(direction)}" +
+                        if (lane.isRecommended) ", recommended" else "",
+                    tint = if (lane.isRecommended) Color.White else Color(0xFF7F8F9D),
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The floating AR instrument strip: the fancy cyan maneuver badge, the instruction,
+ * speed limit and current speed, and the lane row when the map carries lane data.
  */
 @Composable
 fun ArHudStrip(
@@ -219,65 +219,51 @@ fun ArHudStrip(
     modifier: Modifier = Modifier
 ) {
     val glow = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.95f), Offset(0f, 0f), 18f))
+    // Roy asked for Orbitron on this strip (2026-12-31). No background panel is drawn
+    // behind it: the camera view shows straight through, only text shadow for legibility.
+    val context = LocalContext.current
+    val orbitron = remember { OrbitronFonts.load(context).family }
     Column(
         modifier = modifier
             .padding(horizontal = 22.dp, vertical = 10.dp)
             .testTag("ar_hud_strip"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // HUD 7 declutter: turn distance / ETA / remaining live in the reference cards;
-        // this strip keeps only maneuver, instruction, speed and limit.
+        // Roy's on-road declutter (2026-12-31): no destination/maneuver cards, and the
+        // fancy circled diamond badge is the only maneuver arrow on this screen. It sits
+        // where the plain arrow used to be, beside the instruction.
         Row(
             modifier = Modifier.padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Icon(
-                imageVector = maneuverArrowIcon(navState.maneuver),
-                contentDescription = "Next maneuver",
-                tint = ArCyanBright,
-                modifier = Modifier.size(52.dp)
-            )
+            ArManeuverBadge(navState = navState, size = 80.dp)
             Text(
                 navState.nextInstruction.ifBlank { navState.currentStreet },
-                color = Color(0xFFE3EEF5), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = glow,
-                modifier = Modifier.width(240.dp)
+                color = Color(0xFFE3EEF5), fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                fontFamily = orbitron, maxLines = 2, overflow = TextOverflow.Ellipsis, style = glow,
+                modifier = Modifier.width(240.dp).testTag("ar_instruction_text")
             )
             if (speedLimit != null) SpeedLimitSign(speedLimit)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(speedText, color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic,
-                    style = glow, modifier = Modifier.testTag("ar_speed_text"))
-                Text(speedUnit, color = Color(0xFFD5E4EE), fontSize = 13.sp, style = glow, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                Text(speedText, color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.ExtraBold,
+                    fontFamily = orbitron, style = glow, modifier = Modifier.testTag("ar_speed_text"))
+                Text(speedUnit, color = Color(0xFFD5E4EE), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = orbitron, style = glow, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
             }
         }
         if (navState.routeLaneRecommendations.isNotEmpty()) {
-            Row(
-                modifier = Modifier.padding(top = 8.dp).testTag("ar_lane_row"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                navState.routeLaneRecommendations.forEach { lane ->
-                    Box(
-                        modifier = Modifier
-                            .size(width = 34.dp, height = 38.dp)
-                            .background(if (lane.isRecommended) ArCyan.copy(alpha = 0.30f) else Color(0x66111A23), RoundedCornerShape(6.dp))
-                            .border(1.dp, if (lane.isRecommended) ArCyan else Color(0x662B3948), RoundedCornerShape(6.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = maneuverArrowIcon(lane.directions.firstOrNull() ?: com.kitt.hud.data.model.ManeuverType.STRAIGHT),
-                            contentDescription = null,
-                            tint = if (lane.isRecommended) Color.White else Color(0xFF7F8F9D),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            }
+            LaneGuidanceArrows(
+                lanes = navState.routeLaneRecommendations,
+                modifier = Modifier.padding(top = 8.dp),
+                testTag = "ar_lane_row"
+            )
         }
     }
 }
 
 
-/** Short label for the maneuver card/badge, e.g. "ENTERING ROADWAY MERGE" in the reference. */
+/** Short label for the maneuver badge, e.g. "ENTERING ROADWAY MERGE". */
 fun maneuverLabel(type: ManeuverType): String = when (type) {
     ManeuverType.STRAIGHT -> "CONTINUE STRAIGHT"
     ManeuverType.TURN_LEFT -> "TURN LEFT"
@@ -296,91 +282,31 @@ fun maneuverLabel(type: ManeuverType): String = when (type) {
     ManeuverType.DESTINATION -> "ARRIVING AT DESTINATION"
 }
 
+/** Cyan diamond maneuver icon inside double cyan rings — Roy's "nice, fancy" arrow. */
 @Composable
-private fun ArInfoCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconBlock: Color,
-    title: String,
-    titleColor: Color,
-    detail: String,
-    tag: String
+fun ArManeuverBadge(
+    navState: NavState,
+    modifier: Modifier = Modifier,
+    size: Dp = 104.dp
 ) {
-    Row(
-        modifier = Modifier
-            .background(Color.White.copy(alpha = 0.94f))
-            .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.size(width = 34.dp, height = 46.dp).background(iconBlock),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-        }
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).width(196.dp)) {
-            Text(title, color = titleColor, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, color = Color(0xFF14202B), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-/**
- * Reference-look HUD furniture: destination + next-maneuver cards top-left (white cards,
- * blue/cyan icon blocks, as in Roy's reference) fed from real nav data, and the large
- * cyan diamond maneuver badge inside double rings top-right.
- */
-@Composable
-fun ArReferenceCards(navState: NavState, modifier: Modifier = Modifier) {
-    val destination = navState.destinationName.ifBlank { "SET A DESTINATION" }
-    val remaining = navState.remainingDistanceText.takeIf { it.isNotBlank() && it != "---" }
-    val maneuverDetail = buildString {
-        append(navState.nextInstruction.ifBlank { navState.currentStreet }.ifBlank { "FOLLOW THE BLUE LANE" }.uppercase())
-        val d = navState.nextTurnDistanceText.takeIf { it.isNotBlank() && it != "---" }
-        if (d != null) append(" · IN ").append(d.uppercase())
-    }
-    Column(modifier = modifier.testTag("ar_reference_cards"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ArInfoCard(
-            icon = Icons.Filled.Place,
-            iconBlock = RibbonBlue,
-            title = "DESTINATION",
-            titleColor = RibbonBlue,
-            detail = if (remaining != null) "${destination.uppercase()} (${remaining.uppercase()})" else destination.uppercase(),
-            tag = "ar_destination_card"
-        )
-        ArInfoCard(
-            icon = Icons.Filled.Warning,
-            iconBlock = ChevronCyan,
-            title = maneuverLabel(navState.maneuver),
-            titleColor = ChevronCyan,
-            detail = maneuverDetail,
-            tag = "ar_maneuver_card"
-        )
-    }
-}
-
-/** Large cyan diamond maneuver icon inside double cyan rings (top-right of the reference). */
-@Composable
-fun ArManeuverBadge(navState: NavState, modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.size(104.dp).testTag("ar_maneuver_badge"),
+        modifier = modifier.size(size).testTag("ar_maneuver_badge"),
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.fillMaxSize().border(3.dp, ChevronCyan.copy(alpha = 0.9f), CircleShape))
-        Box(Modifier.size(88.dp).border(2.dp, ChevronCyan.copy(alpha = 0.65f), CircleShape))
+        Box(Modifier.size(size * 0.846f).border(2.dp, ChevronCyan.copy(alpha = 0.65f), CircleShape))
         Box(
             modifier = Modifier
-                .size(58.dp)
+                .size(size * 0.558f)
                 .graphicsLayer { rotationZ = 45f }
-                .background(ChevronCyan.copy(alpha = 0.95f), RoundedCornerShape(10.dp)),
+                .background(ChevronCyan.copy(alpha = 0.95f), RoundedCornerShape(size * 0.096f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = maneuverArrowIcon(navState.maneuver),
                 contentDescription = "Next maneuver: ${maneuverLabel(navState.maneuver)}",
                 tint = Color.White,
-                modifier = Modifier.size(36.dp).graphicsLayer { rotationZ = -45f }
+                modifier = Modifier.size(size * 0.346f).graphicsLayer { rotationZ = -45f }
             )
         }
     }
