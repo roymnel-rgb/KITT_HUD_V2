@@ -418,18 +418,7 @@ private class GeospatialRenderer(
         for (i in anchors.indices) {
             val (anchor, target) = anchors[i]
             if (anchor.trackingState != TrackingState.TRACKING) continue
-            val chevron = run {
-                val ap = anchor.pose
-                val pts = ArrayList<Pair<Float, Float>>(6)
-                var ok = true
-                for ((east, north, up) in ArRoadPaint.chevronBillboard(target.bearingDeg)) {
-                    val world = ap.transformPoint(floatArrayOf(east.toFloat(), up.toFloat(), (-north).toFloat()))
-                    val pt = projectToView(world, w)
-                    if (pt == null) { ok = false; break }
-                    pts.add(pt)
-                }
-                if (ok) pts else emptyList()
-            }
+            // Plain blue route line only: no chevrons or triangles (Roy, 2026-12-31).
             val nearEdge = projectOffsets(
                 anchor, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), target.bearingDeg)
             )
@@ -440,11 +429,8 @@ private class GeospatialRenderer(
                 )
                 if (farEdge.size == 2) listOf(nearEdge[0], nearEdge[1], farEdge[1], farEdge[0]) else emptyList()
             } else emptyList()
-            val triangle = if (i % 2 == 0) {
-                projectOffsets(anchor, ArRoadPaint.toEastNorth(ArRoadPaint.triangleOffsets(), target.bearingDeg))
-            } else emptyList()
-            if (chevron.isNotEmpty() || ribbon.isNotEmpty()) {
-                markers.add(ArMarkerScreen(chevron, ribbon, triangle, target.distanceAheadM))
+            if (ribbon.isNotEmpty()) {
+                markers.add(ArMarkerScreen(ribbon, target.distanceAheadM))
             }
         }
         if (markers.isEmpty()) hint = offscreenHint(anchors)

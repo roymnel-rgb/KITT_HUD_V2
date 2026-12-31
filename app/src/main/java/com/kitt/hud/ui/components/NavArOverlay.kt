@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -58,16 +57,14 @@ private val ArCyanDeep = Color(0xFF0A72B8)
 private val HudBg = Color(0xE6070B10)
 
 private val RibbonBlue = Color(0xFF1B2FE0)
-private val RibbonBlueLight = Color(0xFF4D6BFF)
-private val TriangleBlue = Color(0xFF8FB0FF)
+private val RibbonBlueDark = Color(0xFF101E9E)
 private val ChevronCyan = Color(0xFF00A9CE)
 
 /**
- * Reference-look road paint (Roy's reference image): a wide translucent royal-blue lane
- * ribbon painted on the road with lighter direction triangles embedded in it, and bold
- * filled cyan chevrons along its left edge. Polygons are ground-plane projections, so
- * perspective and curve-following are inherent; alpha fades with distance. One Path is
- * reused for every polygon to keep the draw loop allocation-light.
+ * Plain 3D blue route line (Roy, 2026-12-31): the old chevron arrows were overwhelming,
+ * so the AR now paints one continuous solid blue line along the route, like the Google
+ * Maps route line in his reference screenshot. Segments are ground-plane projections, so
+ * perspective and curve-following are inherent; alpha fades gently with distance.
  */
 fun DrawScope.drawArMarkers(markers: List<ArMarkerScreen>) {
     val path = Path()
@@ -84,42 +81,13 @@ fun DrawScope.drawArMarkers(markers: List<ArMarkerScreen>) {
     }
     // Far to near so close paint overlaps distant paint.
     for (m in markers.sortedByDescending { it.distanceM }) {
-        val fade = (0.22f + 0.78f * (1.0 - m.distanceM / 95.0).coerceIn(0.0, 1.0)).toFloat()
-        // Lane ribbon segment.
+        val fade = (0.35f + 0.65f * (1.0 - m.distanceM / 95.0).coerceIn(0.0, 1.0)).toFloat()
         if (polygon(m.ribbon)) {
-            val minY = m.ribbon.minOf { it.second } * size.height
-            val maxY = m.ribbon.maxOf { it.second } * size.height
+            drawPath(path, RibbonBlue.copy(alpha = 0.92f * fade))
             drawPath(
-                path = path,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        RibbonBlueLight.copy(alpha = 0.55f * fade),
-                        RibbonBlue.copy(alpha = 0.82f * fade)
-                    ),
-                    startY = minY, endY = maxY.coerceAtLeast(minY + 1f)
-                )
+                path, RibbonBlueDark.copy(alpha = 0.85f * fade),
+                style = Stroke(width = 2.5f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
             )
-            // Bright painted edges (near-left -> far-left, near-right -> far-right).
-            if (m.ribbon.size == 4) {
-                val edge = RibbonBlueLight.copy(alpha = 0.75f * fade)
-                val w = (size.width * 0.004f).coerceIn(1.5f, 5f)
-                drawLine(edge, Offset(m.ribbon[0].first * size.width, m.ribbon[0].second * size.height),
-                    Offset(m.ribbon[3].first * size.width, m.ribbon[3].second * size.height), w, StrokeCap.Round)
-                drawLine(edge, Offset(m.ribbon[1].first * size.width, m.ribbon[1].second * size.height),
-                    Offset(m.ribbon[2].first * size.width, m.ribbon[2].second * size.height), w, StrokeCap.Round)
-            }
-        }
-        // Embedded direction triangle.
-        if (polygon(m.triangle)) {
-            drawPath(path, TriangleBlue.copy(alpha = 0.55f * fade))
-        }
-        // Bold filled cyan chevron on the left edge.
-        if (polygon(m.chevron)) {
-            drawPath(path, ChevronCyan.copy(alpha = 0.16f * fade),
-                style = Stroke(width = 10f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            drawPath(path, ChevronCyan.copy(alpha = 0.94f * fade))
-            drawPath(path, Color.White.copy(alpha = 0.35f * fade),
-                style = Stroke(width = 1.5f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
     }
 }
@@ -162,30 +130,14 @@ fun SensorArOverlay(
         val out = ArrayList<ArMarkerScreen>(targets.size)
         for (i in targets.indices) {
             val t = targets[i]
-            val chevron = run {
-                val pts = ArrayList<Pair<Float, Float>>(6)
-                var ok = true
-                for ((e, n, h) in ArRoadPaint.chevronBillboard(t.bearingDeg)) {
-                    val pt = projector.project(
-                        cam, p.headingDeg + headingCorrectionDeg, p.pitchDeg,
-                        ArChevronShape.offsetPoint(t.position, e, n), h, p.rollDeg
-                    )
-                    if (pt == null) { ok = false; break }
-                    pts.add(pt.x to pt.y)
-                }
-                if (ok) pts else emptyList()
-            }
             val nearEdge = project(t, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), t.bearingDeg))
             val far = targets.getOrNull(i + 1)
             val ribbon = if (far != null && nearEdge.size == 2) {
                 val farEdge = project(far, ArRoadPaint.toEastNorth(ArRoadPaint.ribbonEdgeOffsets(), far.bearingDeg))
                 if (farEdge.size == 2) listOf(nearEdge[0], nearEdge[1], farEdge[1], farEdge[0]) else emptyList()
             } else emptyList()
-            val triangle = if (i % 2 == 0) {
-                project(t, ArRoadPaint.toEastNorth(ArRoadPaint.triangleOffsets(), t.bearingDeg))
-            } else emptyList()
-            if (chevron.isNotEmpty() || ribbon.isNotEmpty()) {
-                out.add(ArMarkerScreen(chevron, ribbon, triangle, t.distanceAheadM))
+            if (ribbon.isNotEmpty()) {
+                out.add(ArMarkerScreen(ribbon, t.distanceAheadM))
             }
         }
         drawArMarkers(out)
