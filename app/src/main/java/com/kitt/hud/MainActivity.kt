@@ -232,10 +232,14 @@ fun KittCockpitRoot(
         }
     }
 
-    // Guarantee automatic return to landscape whenever leaving AR NAVIGATION
+    // MEMORY rotates to portrait (Roy, 2026-12-31: journeys/route maps/videos as one
+    // scrollable list); every other screen returns to landscape, except AR NAVIGATION
+    // portrait entry mode which manages its own orientation.
     LaunchedEffect(destination) {
-        if (destination != CockpitDestination.NAVIGATION && isPortraitEntryMode) {
-            onSetPortraitEntryMode(false)
+        when {
+            destination == CockpitDestination.MEMORY -> onSetPortraitEntryMode(true)
+            destination != CockpitDestination.NAVIGATION && isPortraitEntryMode ->
+                onSetPortraitEntryMode(false)
         }
     }
 
