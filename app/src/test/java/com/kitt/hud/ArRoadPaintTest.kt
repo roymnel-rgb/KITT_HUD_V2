@@ -24,7 +24,7 @@ class ArRoadPaintTest {
         assertEquals(ArRoadPaint.RIBBON_HALF_WIDTH_M, rightE, 1e-9)
         assertEquals(0.0, leftN, 1e-9)
         assertEquals(0.0, rightN, 1e-9)
-        assertTrue("line is about a metre wide, not a full lane", rightE - leftE in 0.8..1.6)
+        assertTrue("line is about 1.8 m wide, not a full lane", rightE - leftE in 1.5..2.2)
     }
 
     @Test

@@ -166,8 +166,8 @@ data class ArChevronScreen(val outline: List<Pair<Float, Float>>, val distanceM:
  * curve-following are inherent. No chevrons, no embedded triangles.
  */
 object ArRoadPaint {
-    /** Half-width of the blue route line: ~1.1 m wide, a line rather than a full lane. */
-    const val RIBBON_HALF_WIDTH_M = 0.55
+    /** Half-width of the blue route line: ~1.8 m wide (Roy asked wider, 2026-12-31), still a line, not a full lane. */
+    const val RIBBON_HALF_WIDTH_M = 0.9
 
     /** Line edge corners at one route pose: (left, right). A segment joins two poses' edges. */
     fun ribbonEdgeOffsets(): List<Pair<Double, Double>> = listOf(
