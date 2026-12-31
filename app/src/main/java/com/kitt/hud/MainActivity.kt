@@ -53,9 +53,28 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSharedIntent(intent)
+    }
+
+    /** Share-from-Google-Maps: a place shared to KITT HUD 7 becomes the nav destination. */
+    private fun handleSharedIntent(intent: Intent?) {
+        if (intent == null) return
+        val shared = when (intent.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+                ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> null
+        }
+        if (!shared.isNullOrBlank()) viewModel.handleSharedDestination(shared)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         (application as KittCockpitApplication).googleNavigation.attachActivity(this)
+        handleSharedIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK)
