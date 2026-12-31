@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,10 +30,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +51,7 @@ import com.kitt.hud.engine.route.ArProjector
 import com.kitt.hud.engine.route.ArRoutePlanner
 import com.kitt.hud.engine.route.LatLng
 import com.kitt.hud.engine.route.ViewWindow
+import com.kitt.hud.ui.theme.OrbitronFonts
 
 private val ArCyan = Color(0xFF38C8FF)
 private val ArCyanDeep = Color(0xFF0A72B8)
@@ -265,6 +267,10 @@ fun ArHudStrip(
     modifier: Modifier = Modifier
 ) {
     val glow = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.95f), Offset(0f, 0f), 18f))
+    // Roy asked for Orbitron on this strip (2026-12-31). No background panel is drawn
+    // behind it: the camera view shows straight through, only text shadow for legibility.
+    val context = LocalContext.current
+    val orbitron = remember { OrbitronFonts.load(context).family }
     Column(
         modifier = modifier
             .padding(horizontal = 22.dp, vertical = 10.dp)
@@ -282,14 +288,16 @@ fun ArHudStrip(
             ArManeuverBadge(navState = navState, size = 80.dp)
             Text(
                 navState.nextInstruction.ifBlank { navState.currentStreet },
-                color = Color(0xFFE3EEF5), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = glow,
-                modifier = Modifier.width(240.dp)
+                color = Color(0xFFE3EEF5), fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                fontFamily = orbitron, maxLines = 2, overflow = TextOverflow.Ellipsis, style = glow,
+                modifier = Modifier.width(240.dp).testTag("ar_instruction_text")
             )
             if (speedLimit != null) SpeedLimitSign(speedLimit)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(speedText, color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic,
-                    style = glow, modifier = Modifier.testTag("ar_speed_text"))
-                Text(speedUnit, color = Color(0xFFD5E4EE), fontSize = 13.sp, style = glow, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                Text(speedText, color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.ExtraBold,
+                    fontFamily = orbitron, style = glow, modifier = Modifier.testTag("ar_speed_text"))
+                Text(speedUnit, color = Color(0xFFD5E4EE), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = orbitron, style = glow, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
             }
         }
         if (navState.routeLaneRecommendations.isNotEmpty()) {
