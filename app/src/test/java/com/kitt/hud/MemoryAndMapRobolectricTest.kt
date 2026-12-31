@@ -156,7 +156,9 @@ class MemoryAndMapRobolectricTest {
         composeRule.onNodeWithTag("confirm_delete_journey_button").performClick()
         assertEquals(101L, deletedId)
 
-        // 2. Route map section in the portrait scroll list: map, attribution, exports
+        // 2. Route Maps toggle: map, attribution, exports
+        composeRule.onNodeWithTag("memory_tab_route_map").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("journey_route_map_view").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("map_attribution_text").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("map_speed_color_toggle").performScrollTo().performClick()
@@ -167,7 +169,12 @@ class MemoryAndMapRobolectricTest {
         assertTrue(csvExported)
         assertTrue(gpxExported)
 
-        // 3. Diagnostics section at the bottom of the scroll list
+        // 3. Videos toggle, then back to Journeys for diagnostics at the bottom
+        composeRule.onNodeWithTag("memory_tab_videos").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("SEGMENTED RAW VIDEO CLIPS (0)").assertIsDisplayed()
+        composeRule.onNodeWithTag("memory_tab_journeys").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("memory_diagnostics_panel").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("GPS PERMISSION").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("GRANTED").performScrollTo().assertIsDisplayed()

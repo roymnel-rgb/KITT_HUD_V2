@@ -25,11 +25,9 @@ import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -69,6 +67,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class MemoryTab(val label: String, val tag: String) {
+    JOURNEYS("JOURNEYS", "memory_tab_journeys"),
+    ROUTE_MAP("ROUTE MAPS", "memory_tab_route_map"),
+    VIDEOS("VIDEOS", "memory_tab_videos")
+}
+
 @Composable
 fun MemoryScreen(
     activeJourney: ActiveJourneyState,
@@ -82,7 +86,7 @@ fun MemoryScreen(
     unit: SpeedUnit,
     autoTripDetectionEnabled: Boolean,
     onSelectJourney: (Long?) -> Unit,
-    onToggleJourneyRecording: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onToggleJourneyRecording: () -> Unit,
     onToggleAutoTripDetection: () -> Unit,
     onExportJourneyCsv: (JourneyEntity) -> Unit,
     onExportJourneyGpx: (JourneyEntity) -> Unit,
@@ -97,6 +101,7 @@ fun MemoryScreen(
     val dateFmt = remember { SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.US) }
     val timeFmt = remember { SimpleDateFormat("h:mm:ss a", Locale.US) }
 
+    var activeTab by remember { mutableStateOf(MemoryTab.JOURNEYS) }
     var playingVideo by remember { mutableStateOf<RecordedVideoClip?>(null) }
     var pendingDeleteJourney by remember { mutableStateOf<JourneyEntity?>(null) }
 
@@ -170,24 +175,37 @@ fun MemoryScreen(
                         )
                     }
 
-                    Button(
-                        onClick = onToggleJourneyRecording,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (activeJourney.isRecordingJourney) colors.ledRed else colors.ledGreen
-                        ),
-                        modifier = Modifier.testTag("memory_toggle_journey_button")
+                }
+            }
+
+            // Toggle: Journeys / Route Maps / Videos (portrait, each scrolls)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MemoryTab.entries.forEach { tab ->
+                    val selected = tab == activeTab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                if (selected) colors.ledRedDim else colors.panelSurface,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) colors.ledRed else colors.panelBorder,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable { activeTab = tab }
+                            .padding(vertical = 10.dp)
+                            .testTag(tab.tag),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (activeJourney.isRecordingJourney) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-                            contentDescription = "Start or stop journey recording",
-                            tint = if (activeJourney.isRecordingJourney) colors.textPrimary else colors.background,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (activeJourney.isRecordingJourney) "STOP TRIP" else "START TRIP",
-                            color = if (activeJourney.isRecordingJourney) colors.textPrimary else colors.background,
-                            fontWeight = FontWeight.Bold
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (selected) colors.textPrimary else colors.textMuted
                         )
                     }
                 }
@@ -228,9 +246,7 @@ fun MemoryScreen(
                 }
             }
 
-            // Portrait single-scroll list (Roy, 2026-12-31): summaries, every journey,
-            // the selected journey's route map, every video, then diagnostics — one
-            // continuous scroll instead of landscape tabs.
+            // Portrait scrollable list per toggle: Journeys / Route Maps / Videos
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -238,49 +254,56 @@ fun MemoryScreen(
                     .testTag("memory_scroll_list"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    JourneysHistoryTab(
-                        journeys = journeys,
-                        summaries = journeySummaries,
-                        selectedJourneyId = selectedJourney?.id,
-                        unit = unit,
-                        distFactor = distFactor,
-                        dateFmt = dateFmt,
-                        onOpenRouteMap = { journey -> onSelectJourney(journey.id) },
-                        onRequestDelete = { journey -> pendingDeleteJourney = journey }
-                    )
-                }
-                item {
-                    RouteMapDetailTab(
-                        journey = selectedJourney,
-                        points = selectedJourneyPoints.takeIf { it.firstOrNull()?.journeyId == selectedJourney?.id }.orEmpty(),
-                        unit = unit,
-                        distFactor = distFactor,
-                        dateFmt = dateFmt,
-                        timeFmt = timeFmt,
-                        onExportCsv = onExportJourneyCsv,
-                        onExportGpx = onExportJourneyGpx,
-                        onRequestDelete = { pendingDeleteJourney = it }
-                    )
-                }
-                item {
-                    RecordedVideosTab(
-                        videos = videos,
-                        dateFmt = dateFmt,
-                        onOpenVisionForVideo = onOpenVisionForVideo,
-                        onPlayVideo = { playingVideo = it },
-                        onShareVideo = onShareVideo,
-                        onDeleteVideo = onDeleteVideo
-                    )
-                }
-                item {
-                    JourneyDiagnosticsTab(
-                        diagnostics = journeyDiagnostics,
-                        activeJourney = activeJourney,
-                        unit = unit,
-                        distFactor = distFactor,
-                        timeFmt = timeFmt
-                    )
+                when (activeTab) {
+                    MemoryTab.JOURNEYS -> {
+                        item {
+                            JourneysHistoryTab(
+                                journeys = journeys,
+                                summaries = journeySummaries,
+                                selectedJourneyId = selectedJourney?.id,
+                                unit = unit,
+                                distFactor = distFactor,
+                                dateFmt = dateFmt,
+                                onOpenRouteMap = { journey ->
+                                    onSelectJourney(journey.id)
+                                    activeTab = MemoryTab.ROUTE_MAP
+                                },
+                                onRequestDelete = { journey -> pendingDeleteJourney = journey }
+                            )
+                        }
+                        item {
+                            JourneyDiagnosticsTab(
+                                diagnostics = journeyDiagnostics,
+                                activeJourney = activeJourney,
+                                unit = unit,
+                                distFactor = distFactor,
+                                timeFmt = timeFmt
+                            )
+                        }
+                    }
+                    MemoryTab.ROUTE_MAP -> item {
+                        RouteMapDetailTab(
+                            journey = selectedJourney,
+                            points = selectedJourneyPoints.takeIf { it.firstOrNull()?.journeyId == selectedJourney?.id }.orEmpty(),
+                            unit = unit,
+                            distFactor = distFactor,
+                            dateFmt = dateFmt,
+                            timeFmt = timeFmt,
+                            onExportCsv = onExportJourneyCsv,
+                            onExportGpx = onExportJourneyGpx,
+                            onRequestDelete = { pendingDeleteJourney = it }
+                        )
+                    }
+                    MemoryTab.VIDEOS -> item {
+                        RecordedVideosTab(
+                            videos = videos,
+                            dateFmt = dateFmt,
+                            onOpenVisionForVideo = onOpenVisionForVideo,
+                            onPlayVideo = { playingVideo = it },
+                            onShareVideo = onShareVideo,
+                            onDeleteVideo = onDeleteVideo
+                        )
+                    }
                 }
             }
 
@@ -467,14 +490,14 @@ private fun JourneysHistoryTab(
                 .padding(10.dp)
         ) {
             Text(
-                text = "RECORDED JOURNEYS (${journeys.size}) — TAP A TRIP, ROUTE MAP IS BELOW",
+                text = "RECORDED JOURNEYS (${journeys.size}) — TAP A TRIP FOR ITS ROUTE MAP",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.labelAmber
             )
             Spacer(modifier = Modifier.height(6.dp))
             if (journeys.isEmpty()) {
                 Text(
-                    text = "Tap TRIP in AR Navigation or START TRIP here. Tap STOP to save, then select your journey to see the route. VIDEO records dashcam clips separately.",
+                    text = "Start trip logging from the navigation screen (TRIP button). Tap STOP there to save, then select your journey here to see the route. VIDEOS records dashcam clips separately.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textMuted
                 )
