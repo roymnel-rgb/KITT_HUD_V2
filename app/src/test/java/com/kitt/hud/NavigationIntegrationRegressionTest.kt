@@ -224,7 +224,7 @@ class NavigationIntegrationRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_info_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_maneuver_icon", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("2.3 MI • 7 min • ETA 5:06 PM", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("2.3 MI • NEXT TURN 2.3 MI • 7 min • ETA 5:06 PM", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Composable

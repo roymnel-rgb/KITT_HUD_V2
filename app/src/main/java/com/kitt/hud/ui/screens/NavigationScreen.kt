@@ -458,23 +458,20 @@ fun NavigationScreen(
                 modifier = Modifier.background(NavPanel, RoundedCornerShape(12.dp)).testTag("nav_menu_button")
             ) { Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = Color.White) }
 
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .background(NavPanel, RoundedCornerShape(24.dp))
-                    .border(BorderStroke(1.dp, NavCyan.copy(alpha = 0.5f)), RoundedCornerShape(24.dp))
-                    .clickable { showSearch = true }
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("nav_search_pill"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = NavCyan, modifier = Modifier.size(20.dp))
-                Text(
-                    text = session.destination?.name ?: "Search here",
-                    color = if (session.destination != null) Color.White else Color(0xFF93A1AE),
-                    fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 10.dp)
+            // Roy, 2027-01-01: the "Shared destination" search field is removed from
+            // the top bar; the green navigation banner sits here instead, fitted
+            // between the hamburger menu and the SENSOR AR chip.
+            if (navState.isActive) {
+                com.kitt.hud.ui.components.NavInfoBanner(
+                    navState = navState,
+                    bannerTag = "nav_info_banner",
+                    laneTag = "nav_lane_guidance",
+                    maneuverTag = "nav_maneuver_icon",
+                    streetTag = "nav_scrolling_street_name",
+                    modifier = Modifier.weight(1f)
                 )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
             }
 
             val arLabel = when {
@@ -569,16 +566,6 @@ fun NavigationScreen(
                     // Roy, 2027-01-01: the yellow "waiting for location lock / no route
                     // line ahead" nagging chip is removed — it bounced the layout around
                     // and made the screen untidy and illegible. No replacement message.
-                    // The DRIVE screen's green navigation banner, missing here on the road:
-                    if (navState.isActive) {
-                        com.kitt.hud.ui.components.NavInfoBanner(
-                            navState = navState,
-                            bannerTag = "nav_info_banner",
-                            laneTag = "nav_lane_guidance",
-                            maneuverTag = "nav_maneuver_icon",
-                            streetTag = "nav_scrolling_street_name"
-                        )
-                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ArHudStrip(
                             navState = navState,

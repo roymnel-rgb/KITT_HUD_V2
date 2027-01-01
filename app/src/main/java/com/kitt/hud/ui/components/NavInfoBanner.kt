@@ -88,7 +88,7 @@ fun NavInfoBanner(
             Spacer(modifier = Modifier.weight(1f))
         }
         Text(
-            text = "${navState.remainingDistanceText} • ${navState.remainingTimeText} • ETA ${navState.etaText}",
+            text = "${navState.remainingDistanceText} • NEXT TURN ${navState.nextTurnDistanceText} • ${navState.remainingTimeText} • ETA ${navState.etaText}",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = colors.textMuted,
