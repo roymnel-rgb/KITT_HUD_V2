@@ -128,7 +128,7 @@ class NavigationIntegrationRegressionTest {
         composeRule.onNodeWithTag("drive_nav_maneuver_icon", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("drive_lane_guidance", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("drive_scrolling_street_name", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("8.4 MI • 12 min • ETA 4:35 PM", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("8.4 MI • NEXT TURN 600 FT • 12 min • ETA 4:35 PM", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -157,7 +157,7 @@ class NavigationIntegrationRegressionTest {
         composeRule.onNodeWithTag("drive_lane_guidance", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("drive_nav_maneuver_icon", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("drive_scrolling_street_name", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("2.7 MI • 6 min • ETA 8:06 PM", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("2.7 MI • NEXT TURN 90 FT • 6 min • ETA 8:06 PM", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
