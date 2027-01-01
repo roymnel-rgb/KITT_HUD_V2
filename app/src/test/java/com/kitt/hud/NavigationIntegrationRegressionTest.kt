@@ -128,7 +128,7 @@ class NavigationIntegrationRegressionTest {
         composeRule.onNodeWithTag("drive_nav_maneuver_icon", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("drive_lane_guidance", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("drive_scrolling_street_name", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("8.4 MI • 12 min • ETA 4:35 PM", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("8.4 MI • NEXT TURN 600 FT • 12 min • ETA 4:35 PM", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -157,7 +157,7 @@ class NavigationIntegrationRegressionTest {
         composeRule.onNodeWithTag("drive_lane_guidance", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("drive_nav_maneuver_icon", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("drive_scrolling_street_name", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("2.7 MI • 6 min • ETA 8:06 PM", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("2.7 MI • NEXT TURN 90 FT • 6 min • ETA 8:06 PM", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -193,6 +193,38 @@ class NavigationIntegrationRegressionTest {
         composeRule.onNodeWithTag("ar_reference_cards", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("ar_destination_card", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("ar_maneuver_card", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun navInfoBanner_showsDriveStyleStreetDistanceTimeAndEta() {
+        // Roy, 2027-01-01: the green DRIVE banner's contents must also appear on the
+        // NAVIGATION screen while guiding.
+        val navState = NavState(
+            isActive = true,
+            destinationName = "250 Cedar Heights Rd",
+            maneuver = ManeuverType.STRAIGHT,
+            currentStreet = "Toward Belva St",
+            nextInstruction = "Continue straight",
+            etaText = "5:06 PM",
+            remainingTimeText = "7 min",
+            remainingDistanceText = "2.3 MI",
+            nextTurnDistanceText = "2.3 MI"
+        )
+        composeRule.setContent {
+            KittHudTheme {
+                com.kitt.hud.ui.components.NavInfoBanner(
+                    navState = navState,
+                    bannerTag = "nav_info_banner",
+                    laneTag = "nav_lane_guidance",
+                    maneuverTag = "nav_maneuver_icon",
+                    streetTag = "nav_scrolling_street_name"
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_info_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_maneuver_icon", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("2.3 MI • NEXT TURN 2.3 MI • 7 min • ETA 5:06 PM", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Composable
