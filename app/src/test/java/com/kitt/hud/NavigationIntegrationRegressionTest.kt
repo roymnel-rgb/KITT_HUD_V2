@@ -195,6 +195,38 @@ class NavigationIntegrationRegressionTest {
         composeRule.onNodeWithTag("ar_maneuver_card", useUnmergedTree = true).assertDoesNotExist()
     }
 
+    @Test
+    fun navInfoBanner_showsDriveStyleStreetDistanceTimeAndEta() {
+        // Roy, 2027-01-01: the green DRIVE banner's contents must also appear on the
+        // NAVIGATION screen while guiding.
+        val navState = NavState(
+            isActive = true,
+            destinationName = "250 Cedar Heights Rd",
+            maneuver = ManeuverType.STRAIGHT,
+            currentStreet = "Toward Belva St",
+            nextInstruction = "Continue straight",
+            etaText = "5:06 PM",
+            remainingTimeText = "7 min",
+            remainingDistanceText = "2.3 MI",
+            nextTurnDistanceText = "2.3 MI"
+        )
+        composeRule.setContent {
+            KittHudTheme {
+                com.kitt.hud.ui.components.NavInfoBanner(
+                    navState = navState,
+                    bannerTag = "nav_info_banner",
+                    laneTag = "nav_lane_guidance",
+                    maneuverTag = "nav_maneuver_icon",
+                    streetTag = "nav_scrolling_street_name"
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_info_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_maneuver_icon", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("2.3 MI • 7 min • ETA 5:06 PM", useUnmergedTree = true).assertIsDisplayed()
+    }
+
     @Composable
     private fun DriveScreenForTest(navState: NavState) {
         KittHudTheme {

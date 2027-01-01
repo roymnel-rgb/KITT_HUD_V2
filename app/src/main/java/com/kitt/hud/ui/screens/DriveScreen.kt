@@ -49,6 +49,7 @@ import com.kitt.hud.data.model.VoiceState
 import com.kitt.hud.ui.components.HamburgerMenuButton
 import com.kitt.hud.ui.components.KittFullDash
 import com.kitt.hud.ui.components.LaneGuidanceArrows
+import com.kitt.hud.ui.components.NavInfoBanner
 import com.kitt.hud.ui.components.PorscheAnalogueCluster
 import com.kitt.hud.ui.components.maneuverArrowIcon
 import com.kitt.hud.ui.theme.LocalKittColors
@@ -224,65 +225,16 @@ fun DriveScreen(
                 }
             }
 
-            // Current-road strip: full width, 22sp road name readable at dash distance.
-            // (Was a 10sp label squeezed beside the title — Roy's main DRIVE gripe.)
+            // Current-road strip: the shared green navigation banner (also on NAVIGATION).
             if (navState.isActive) {
-                val streetLabel = navState.currentStreet.ifBlank { navState.destinationName }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .background(colors.panelSurface, RoundedCornerShape(10.dp))
-                        .border(1.dp, colors.navGreenStrip, RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenNav)
-                        .padding(horizontal = 14.dp)
-                        .testTag("drive_header_nav_pill"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Roy's on-road request (2026-12-31): lane-guidance arrows replace the
-                    // single maneuver arrow here, matching the AR screen. Lane data only
-                    // exists near junctions, so when the provider supplies none we keep the
-                    // single maneuver arrow rather than inventing lanes or showing nothing.
-                    if (navState.routeLaneRecommendations.isNotEmpty()) {
-                        LaneGuidanceArrows(
-                            lanes = navState.routeLaneRecommendations,
-                            testTag = "drive_lane_guidance"
-                        )
-                    } else {
-                        Icon(
-                            imageVector = maneuverArrowIcon(navState.maneuver),
-                            contentDescription = navState.maneuver.name,
-                            tint = colors.navGreenStrip,
-                            modifier = Modifier
-                                .size(30.dp)
-                                .testTag("drive_nav_maneuver_icon")
-                        )
-                    }
-                    if (streetLabel.isNotBlank()) {
-                        Text(
-                            text = streetLabel.uppercase(java.util.Locale.US),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .weight(1f)
-                                .basicMarquee()
-                                .testTag("drive_scrolling_street_name")
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                    Text(
-                        text = "${navState.remainingDistanceText} • ${navState.remainingTimeText} • ETA ${navState.etaText}",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textMuted,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                NavInfoBanner(
+                    navState = navState,
+                    bannerTag = "drive_header_nav_pill",
+                    laneTag = "drive_lane_guidance",
+                    maneuverTag = "drive_nav_maneuver_icon",
+                    streetTag = "drive_scrolling_street_name",
+                    onClick = onOpenNav
+                )
             }
 
             // Main Instrument Area

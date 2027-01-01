@@ -566,15 +566,18 @@ fun NavigationScreen(
             ) {
                     val kmh = settings.speedUnit == SpeedUnit.KMH
                     val limit = session.speedLimitKmh?.let { if (kmh) it else (it * 0.621371).roundToInt() }
-                    if (useArCore && arDecision.source == ArSource.GEOSPATIAL && arResult.markers.isEmpty()) {
-                        // Say why no arrows are drawn so the driver knows what to change.
-                        val why = when {
-                            arResult.targetCount == 0 -> "NO ROUTE LINE AHEAD TO DRAW"
-                            arResult.anchorsTracking == 0 -> "ARROWS WAITING FOR LOCATION LOCK" +
-                                (arResult.horizontalAccuracyM?.let { " (±%.0f m)".format(it) } ?: "")
-                            else -> arResult.offscreenHint ?: "AIM AT THE ROAD AHEAD (${arResult.anchorsTracking} ARROWS OUT OF VIEW)"
-                        }
-                        StatusChip(why, Color(0xFFFFC857))
+                    // Roy, 2027-01-01: the yellow "waiting for location lock / no route
+                    // line ahead" nagging chip is removed — it bounced the layout around
+                    // and made the screen untidy and illegible. No replacement message.
+                    // The DRIVE screen's green navigation banner, missing here on the road:
+                    if (navState.isActive) {
+                        com.kitt.hud.ui.components.NavInfoBanner(
+                            navState = navState,
+                            bannerTag = "nav_info_banner",
+                            laneTag = "nav_lane_guidance",
+                            maneuverTag = "nav_maneuver_icon",
+                            streetTag = "nav_scrolling_street_name"
+                        )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ArHudStrip(
